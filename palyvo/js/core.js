@@ -271,6 +271,8 @@ export function textForms(low) {
   return null;
 }
 
+/** Частини опису залишку: через «+», «;» або кому перед числом («200 т АЗС, 38 т Завора»; «12,5» — число, не розділювач). */
+export function splitParts(text) { return String(text || "").split(/\+|;|,(?=\s+\d)|\n+/).filter((x) => x.trim()); }
 /** Джерело за назвою (міткою) у тексті опису: повне слово або його початок — «т», «та», «тал», «талон» → «талони»;
  *  мітки з «/» чи пробілом («т/н», «налив/з», «ГУНП налив») — лише повністю. */
 export function labelSrc(low, cands) {
@@ -307,7 +309,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
       const mvos = [...new Set(sources.map((x) => String(x.mvo || "").trim()).filter(Boolean))];
       // МВО пишуть у кінці групи: «185 т А-95 + 270 с/к зал. Мосійченко» — обидві частини Мосійченка;
       // частина без прізвища бере МВО найближчої наступної частини з прізвищем (якщо такої немає — попередньої)
-      const parts = String(e.start_text).split("+").map((part) => {
+      const parts = splitParts(e.start_text).map((part) => {
         const m = part.match(/(?:^|[^\d\-А-ЯҐЄІЇа-яґєіїA-Za-z])(\d+(?:[.,]\d+)?)/);   // число, але не «А-95»/«А95»
         const low = part.toLowerCase();
         const mv = mvos.find((x) => low.includes(x.toLowerCase().split(/\s+/)[0])) || "";
@@ -324,6 +326,9 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
       for (const p of parts) {
         if (p.c === null) continue;
         const form = textForms(p.low);
+        // МВО, узяте від сусідньої частини, не підходить, якщо в неї немає джерела такої форми
+        // («200 т ДП АЗС + 38 т ДП Завора»: «т АЗС» — талони АЗС ГУНП, а не Завора)
+        if (!p.own && p.mv && form && !sources.some((x) => x.mvo === p.mv && form.includes(x.form))) p.mv = "";
         // назва джерела в тексті («7 т», «5 т/н», «10 налив/з») — прямо на це джерело
         const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || x.mvo === p.mv)));
         if (lsrc) { splitIn.push({ mvo: lsrc.mvo, c: p.c, hint: p.low, text: true, src: lsrc, part: p.part, hn: p.hn }); continue; }
@@ -527,7 +532,7 @@ function hasAlienName(part) {
 /** Розбір опису залишку («202 А-95 с/к Мосійченко + 185 т А-95») на частини: {c, mvo, own, low, part}. МВО без прізвища — від наступної частини. */
 function parseBalanceParts(text, sources) {
   const mvos = [...new Set(sources.map((x) => String(x.mvo || "").trim()).filter(Boolean))];
-  const parts = String(text || "").split("+").map((part) => {
+  const parts = splitParts(text).map((part) => {
     const m = part.match(/(?:^|[^\d\-А-ЯҐЄІЇа-яґєіїA-Za-z])(\d+(?:[.,]\d+)?)/);
     const low = part.toLowerCase();
     const mvo = mvos.find((x) => low.includes(x.toLowerCase().split(/\s+/)[0])) || "";
