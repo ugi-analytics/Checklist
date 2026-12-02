@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261202a";
-import * as U from "./ui.js?v=20261202a";
-import { litresWords } from "./words.js?v=20261202a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261202a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261202a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261202a";
-import * as ST from "./stock.js?v=20261202a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261202a";
-import * as X from "./crypto.js?v=20261202a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261202a";
-import { buildXlsx } from "./xlsx.js?v=20261202a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261202a";
+import * as C from "./core.js?v=20261202b";
+import * as U from "./ui.js?v=20261202b";
+import { litresWords } from "./words.js?v=20261202b";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261202b";
+import { buildCzRegister, czForm } from "./cz.js?v=20261202b";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261202b";
+import * as ST from "./stock.js?v=20261202b";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261202b";
+import * as X from "./crypto.js?v=20261202b";
+import { qrSvg } from "../vendor/qrcode.js?v=20261202b";
+import { buildXlsx } from "./xlsx.js?v=20261202b";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261202b";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -2014,7 +2014,11 @@ async function pageAdmin(sub, q) {
       ${list.map((u) => `<tr data-uid="${u.uid}" data-pog="${pogs.some((x) => x.id === u.unit_id) ? 1 : 0}" data-role="${esc(u.role || "user")}" data-unit="${esc((() => { const x = units.find((y) => y.id === u.unit_id); return x ? (x.kind === "pog" ? x.parent_id : x.id) : "-"; })())}" data-st="${esc(u.status)}"
         data-s="${esc([u.full_name, u.email, u.position, u.phone, unitName(u.unit_id)].join(" ").toLowerCase())}"><td><b>${esc(u.full_name)}</b><br><span class="muted">${esc(u.position)}${u.phone ? " · " + esc(u.phone) : ""}</span></td>
         <td>${esc(u.email)}</td>
-        <td>${pogs.some((x) => x.id === u.unit_id) ? `<span class="pill info">${pogs.find((x) => x.id === u.unit_id).solo ? "👤 окремий кабінет" : "👮 ПОГ"}</span> ${esc(unitName(u.unit_id))}<br><span class="muted">переведення — на вкладці «ПОГ»</span>`
+        <td>${pogs.some((x) => x.id === u.unit_id) ? `<span class="pill info">${pogs.find((x) => x.id === u.unit_id).solo ? "👤 окремий кабінет" : "👮 ПОГ"}</span> ${esc(unitName(u.unit_id))}<br><span class="muted">переведення — на вкладці «ПОГ»</span>
+          <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">↩️ Не ПОГ — зробити працівником підрозділу</summary>
+          <div class="row" style="gap:6px;margin-top:6px"><select class="js-unitsel">${unitOptions(pogs.find((x) => x.id === u.unit_id).parent_id)}</select>
+          <select class="js-role">${[...Object.entries(ROLE_UA), ["dispunit", "диспетчер + кабінет підрозділу"]].map(([k, l]) => `<option value="${k}" ${k === "user" ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <button class="btn sm js-usave" data-frompog="${esc(u.unit_id)}">Зберегти</button></div></details>`
           : `<div class="row" style="gap:6px"><select class="js-unitsel">${unitOptions(u.unit_id)}</select>
           <select class="js-role">${[...Object.entries(ROLE_UA), ["dispunit", "диспетчер + кабінет підрозділу"]].map(([k, l]) => {
             const on = k === "dispunit" ? u.role === "dispatcher" && !!u.unit_id : u.role === k && !(k === "dispatcher" && u.unit_id);
@@ -2238,8 +2242,22 @@ async function pageAdmin(sub, q) {
     const tr = b.closest("[data-uid]"); const uid = tr.dataset.uid; const role = tr.querySelector(".js-role").value;
     if (uid === state.authUser.uid && role !== "admin") { flash("err", "Не можна зняти роль адміністратора із себе."); return render(); }
     // «диспетчер + кабінет підрозділу» — роль диспетчера і доступ до кабінету вибраного підрозділу
-    if (role === "dispunit") return act(() => store.updateUser(uid, { unit_id: tr.querySelector(".js-unitsel").value, role: "dispatcher" }), "Користувача оновлено: диспетчер + кабінет підрозділу.");
-    act(() => store.updateUser(uid, { unit_id: role === "dispatcher" || role === "pogsup" ? "" : tr.querySelector(".js-unitsel").value, role }), "Користувача оновлено.");
+    // з кабінету ПОГ / окремого — у звичайний підрозділ: знімаємо позначку ПОГ; порожній кабінет можна одразу видалити
+    const fromPog = b.dataset.frompog;
+    const upd = role === "dispunit" ? { unit_id: tr.querySelector(".js-unitsel").value, role: "dispatcher" }
+      : { unit_id: role === "dispatcher" || role === "pogsup" ? "" : tr.querySelector(".js-unitsel").value, role };
+    if (fromPog) upd.pog = false;
+    act(async () => {
+      await store.updateUser(uid, upd);
+      if (fromPog) {
+        const cab = units.find((x) => x.id === fromPog);
+        store.log("user_role", `${tr.querySelector("b")?.textContent || uid}: з кабінету «${cab ? cab.name : fromPog}» → ${unitName(upd.unit_id) || "без підрозділу"} (${ROLE_UA[upd.role] || upd.role})`);
+        const others = (await store.listUsers()).some((x) => x.uid !== uid && x.unit_id === fromPog);
+        if (cab && !others && confirm(`Кабінет «${cab.name}» тепер нікому не належить. Видалити його разом з даними (авто, місяці)? Це не можна скасувати.`)) {
+          await store.deleteUnit(fromPog); store.log("unit_delete", cab.name);
+        }
+      }
+    }, role === "dispunit" ? "Користувача оновлено: диспетчер + кабінет підрозділу." : "Користувача оновлено.");
   }));
   // пошук і фільтри користувачів (запам'ятовуються на час вкладки)
   const uq = $app.querySelector(".js-uq");
@@ -2509,8 +2527,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261202a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261202a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261202b")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261202b")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
