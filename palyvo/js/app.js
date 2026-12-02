@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261130a";
-import * as U from "./ui.js?v=20261130a";
-import { litresWords } from "./words.js?v=20261130a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261130a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261130a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261130a";
-import * as ST from "./stock.js?v=20261130a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261130a";
-import * as X from "./crypto.js?v=20261130a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261130a";
-import { buildXlsx } from "./xlsx.js?v=20261130a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261130a";
+import * as C from "./core.js?v=20261202a";
+import * as U from "./ui.js?v=20261202a";
+import { litresWords } from "./words.js?v=20261202a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261202a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261202a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261202a";
+import * as ST from "./stock.js?v=20261202a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261202a";
+import * as X from "./crypto.js?v=20261202a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261202a";
+import { buildXlsx } from "./xlsx.js?v=20261202a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261202a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -541,7 +541,7 @@ async function getUnitKey(u) {
 }
 async function decUnit(u, dk) {
   const data = u.enc ? await X.decJson(dk, u.enc, X.aadUnit(u.id)) : { settings: u.settings || {}, vehicles: [] };
-  u.settings = { ...C.DEFAULT_SETTINGS, ...(data.settings || {}), profile: u.profile || "" };
+  u.settings = { ...C.DEFAULT_SETTINGS, ...(data.settings || {}), profile: u.profile || "", azs_first: !!u.azs_first };
   u.vehicles = (data.vehicles || []).map(C.normalizeVehicle);
   u.dk = dk;
   return u;
@@ -2052,6 +2052,7 @@ async function pageAdmin(sub, q) {
         <td><button class="btn sm js-open">Відкрити як підрозділ →</button> <button class="btn sm danger js-unitdel">🗑 Видалити</button>
           <label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px" title="Особливий режим ЦЗ: служби авто, «передано з ТЗ на ТЗ», реєстр у Excel, свої акти"><input type="checkbox" class="js-cz" ${u.profile === "cz" ? "checked" : ""}> режим ЦЗ</label>
           <label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px" title="Водний транспорт (катери): у автопарку можна обрати тип «водний» — робота в мотогодинах, норма л/мотогод"><input type="checkbox" class="js-water" ${u.water ? "checked" : ""}> водний транспорт</label>
+          <label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px" title="Порядок списання: спершу все з АЗС (талони АЗС ГУНП, АЗС налив) і загального фонду (з/ф), потім інші джерела"><input type="checkbox" class="js-azsf" ${u.azs_first ? "checked" : ""}> спершу АЗС і з/ф</label>
           ${u.crypto && state.adminPriv ? `<button class="btn sm js-rkshow">🔑 Новий ключ підрозділу</button>
           <form class="js-rk row" hidden autocomplete="off" style="margin-top:8px"><input name="n1" type="password" placeholder="новий ключ (від 10 символів)" required minlength="10">
             <input name="n2" type="password" placeholder="повторіть" required minlength="10"><button class="btn sm primary">Встановити</button></form>` : ""}</td></tr>`).join("")}
@@ -2168,6 +2169,11 @@ async function pageAdmin(sub, q) {
     const id = c.closest("[data-id]").dataset.id;
     act(async () => { await store.updateUnit(id, { water: c.checked }); store.log("unit_profile", `${unitName(id)}: водний транспорт ${c.checked ? "увімкнено" : "вимкнено"}`); },
       c.checked ? "Водний транспорт увімкнено." : "Водний транспорт вимкнено.");
+  }));
+  $app.querySelectorAll(".js-azsf").forEach((c) => c.addEventListener("change", () => {
+    const id = c.closest("[data-id]").dataset.id;
+    act(async () => { await store.updateUnit(id, { azs_first: c.checked }); store.log("unit_profile", `${unitName(id)}: спершу АЗС і з/ф ${c.checked ? "увімкнено" : "вимкнено"}`); },
+      c.checked ? "Списання спершу з АЗС і з/ф увімкнено." : "Вимкнено: звичайний порядок списання.");
   }));
   $app.querySelectorAll(".js-cz").forEach((c) => c.addEventListener("change", () => {
     const id = c.closest("[data-id]").dataset.id;
@@ -2503,8 +2509,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261130a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261130a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261202a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261202a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
