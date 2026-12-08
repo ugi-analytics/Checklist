@@ -1,7 +1,7 @@
 // «Додаток № 2» — звіт про одержане і видане пальне (рух пального в МВО за накладними).
 // МВО вносить накладні (№/дата або від кого, джерело, одержано, «в наливі / резерв»); видане — з реєстру,
 // розписується на накладні того ж джерела: спершу робочі (від старішої), потім ті, що «в наливі / резерв».
-import * as C from "./core.js?v=20261202b";
+import * as C from "./core.js?v=20261208a";
 
 /** Налив (АЗС налив, налив ОВА) і газ — у графах «літри/(кг)»; талони і с/к — у графах «талони (с/к)». */
 export const LIT_FORMS = new Set(["АЗС налив", "Налив ОВА", "Субвенція", "з/ф"]);
@@ -21,7 +21,9 @@ export function normalizeLine(x = {}) {
   const o = { id: x.id || "n" + Math.random().toString(16).slice(2, 9), src: String(x.src || ""), fuel: String(x.fuel || "").trim(),
     form: String(x.form || "").trim(), supplier: String(x.supplier || "").trim(), mvo: String(x.mvo || "").trim(),
     doc: String(x.doc || "").trim().slice(0, 120), start: num(x.start), recv: num(x.recv), reserve: !!x.reserve,
-    note: String(x.note || "").trim().slice(0, 60), nominal: String(x.nominal || "").trim().slice(0, 10), carried: !!x.carried, ...(x.subv ? { subv: true } : {}) };
+    note: String(x.note || "").trim().slice(0, 60), nominal: String(x.nominal || "").trim().slice(0, 10), carried: !!x.carried, ...(x.subv ? { subv: true } : {}),
+    // видано з цієї накладної — вручну (МВО знає, з якої саме видавали); без нього — автоматично за порядком
+    ...(x.iss_m !== undefined && x.iss_m !== null && String(x.iss_m).trim() !== "" ? { iss_m: num(x.iss_m) } : {}) };
   return o;
 }
 /** Реквізити джерела в рядок накладної (щоб рядок не залежав від пізніших змін у джерелах). */
@@ -80,7 +82,16 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
       // тож залишок лишається на накладних, одержаних пізніше
       .sort((a, b) => (a.reserve - b.reserve) || (docDate(a.doc) - docDate(b.doc)) || (a.i - b.i));
     let left = it.c;
-    for (const l of pool) { const take = Math.min(left, l.startC + l.recvC); l.issC += take; left -= take; if (!left) break; }
+    // спершу — накладні, де видане вказано вручну; решту видачі — автоматично на інші накладні
+    for (const l of pool.filter((x) => x.iss_m !== undefined)) {
+      const q = Math.round(l.iss_m * 100); l.issC = q; l.manual = true; left -= q;
+      if (q > l.startC + l.recvC) errors.push(`Накладна «${l.doc || "без номера"}»: вручну видано ${C.fmtC(q)} л, а на ній є лише ${C.fmtC(l.startC + l.recvC)} л.`);
+    }
+    if (left < 0) {
+      errors.push(`${fuelName(it.fuel || it.src.fuel)} ${formWord(it.src.form)}${it.src.mvo ? " (МВО " + it.src.mvo + ")" : ""}: вручну розписано ${C.fmtC(it.c - left)} л, а видано за реєстром ${C.fmtC(it.c)} л — зменште видане вручну на ${C.fmtC(-left)} л.`);
+      left = 0;
+    }
+    for (const l of pool.filter((x) => x.iss_m === undefined)) { const take = Math.min(left, l.startC + l.recvC); l.issC += take; left -= take; if (!left) break; }
     if (left > 0) {
       const f = C.sourceFor(it.src, { fuel: it.fuel }, settings);
       const l = { ...lineFromSource(it.src, it.fuel, { fuel: f.fuel, doc: "накладну не внесено" }), i: lines.length, startC: 0, recvC: 0,
@@ -88,6 +99,11 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
       lines.push(l);
       errors.push(`${fuelName(f.fuel)} ${formWord(f.form)}${f.supplier ? " " + f.supplier : ""}${f.mvo ? " (МВО " + f.mvo + ")" : ""}: видано за реєстром ${C.fmtC(left)} л більше, ніж є за накладними — внесіть накладну або залишок.`);
     }
+  }
+  // видане вручну там, де за реєстром з цього джерела нічого не видано
+  for (const l of lines) if (l.iss_m !== undefined && !l.manual && !l.pass && !l.missing) {
+    l.issC = Math.round(l.iss_m * 100); l.manual = true;
+    if (l.issC) errors.push(`Накладна «${l.doc || "без номера"}»: вручну видано ${C.fmtC(l.issC)} л, а за реєстром з цього джерела цього місяця нічого не видано.`);
   }
   const [yy, mm] = ym ? C.parseYm(ym) : [0, 0];
   for (const l of lines) {
@@ -141,7 +157,7 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
 }
 /** Перенесення на наступний місяць: накладні з залишком на кінець > 0 стають залишком на початок. */
 export function carryStock(res) {
-  const out = res.lines.filter((l) => l.endC > 0 && !l.missing && !l.pass).map((l) => normalizeLine({ ...l, start: l.endC / 100, recv: 0, carried: true }));
+  const out = res.lines.filter((l) => l.endC > 0 && !l.missing && !l.pass).map((l) => normalizeLine({ ...l, start: l.endC / 100, recv: 0, carried: true, iss_m: null }));
   // «Петрунь» — лише позначка джерела (без кількостей), щоб і в новому місяці рахувалось «одержано = видано»
   for (const l of res.lines.filter((x) => x.pass)) out.push(normalizeLine({ src: l.src, fuel: l.fuel, form: l.form, supplier: l.supplier, mvo: l.mvo, doc: "Петрунь" }));
   return { lines: out };
