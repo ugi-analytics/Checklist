@@ -333,7 +333,10 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         // («200 т ДП АЗС + 38 т ДП Завора»: «т АЗС» — талони АЗС ГУНП, а не Завора)
         if (!p.own && p.mv && form && !sources.some((x) => x.mvo === p.mv && form.includes(x.form))) p.mv = "";
         // назва джерела в тексті («7 т», «5 т/н», «10 налив/з») — прямо на це джерело
-        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || x.mvo === p.mv)));
+        // слово «газ» у частині — лише газові джерела; авто «Газ/бенз» без слова «газ» — лише бензинові
+        const gasW = /газ|lpg|пропан/i.test(p.low);
+        const fuelOk = (x) => (gasW && sources.some(isGasSrc) ? isGasSrc(x) : dual && !gasW ? !isGasSrc(x) : true);
+        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || x.mvo === p.mv) && fuelOk(x)));
         if (lsrc) { splitIn.push({ mvo: lsrc.mvo, c: p.c, hint: p.low, text: true, src: lsrc, part: p.part, hn: p.hn }); continue; }
         // давні талони — окрема частина залишку: не прив'язується до джерела, переноситься як написано
         if (form && form[0] === "талони" && !(p.own && sources.some((x) => x.mvo === p.mv && form.includes(x.form) && sourceFits(x, vehicle)))) {
@@ -350,7 +353,9 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
     }
   }
   // газ (авто «Газ/бенз»): окреме поле залишку газу — на джерело газу (з якого видавали цього місяця, інакше будь-яке газове)
-  if (gasStart > 0) {
+  // газ уже описано в тексті («9 газ Ярошенко + 7 талони») — окреме поле газу не додаємо вдруге
+  const gasInText = splitIn.some((sp) => sp.text && /газ|lpg|пропан/i.test(sp.hint || sp.part || ""));
+  if (gasStart > 0 && !gasInText) {
     const gi = (x) => { const m = e.iss || {}; return !isBlank(m[x.id]) && Number(m[x.id]) > 0 ? 1 : 0; };
     const gsrc = [...list, ...sources.filter((x) => !list.includes(x) && x.active)].filter(isGasSrc).sort((a, b) => gi(b) - gi(a) || (list.includes(b) - list.includes(a)))[0];
     if (gsrc) { if (!list.includes(gsrc)) list.push(gsrc); splitIn.push({ mvo: gsrc.mvo, c: toC(gasStart), src: gsrc, gas: true }); }
@@ -375,7 +380,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
   // куди йде залишок, не описаний за МВО: основне джерело; для «різних» — джерело того ж пального, з якого видавали цього місяця,
   // і не АЗС (талони/с/к), щоб не «списувати» з АЗС ГУНП пальне, якого там не було
   const issNow = (x) => { const m = e.iss || {}; return !isBlank(m[x.id]) && Number(m[x.id]) > 0; };
-  const anchorScore = (x) => (x.fuel && sourceFits(x, vehicle) ? 4 : 0) + (issNow(x) ? 2 : 0) + (FORM_GROUP[x.form] === "tsmk" ? 1 : 0) + (dual && !isGasSrc(x) ? 3 : 0);
+  const anchorScore = (x) => (x.fuel && sourceFits(x, vehicle) ? 4 : 0) + (issNow(x) ? 2 : 0) + (FORM_GROUP[x.form] === "tsmk" ? 1 : 0) + (dual && !isGasSrc(x) ? 6 : 0);
   const anchor = free ? ([...list].filter((x) => sourceFits(x, vehicle)).sort((a, b) => anchorScore(b) - anchorScore(a))[0] || list[0])
     : mainSource(vehicle, list);
   const main = free ? null : anchor;
@@ -402,12 +407,13 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
       r.startBy[sp.src.id] += sp.c;
     }
     const isText = splitIn.some((x) => x.text);
+    const onlyGas = splitIn.length && splitIn.every((x) => x.gas);   // лише окреме поле газу — решта (бензин) іде автоматично, без помилки
     if (splitIn.length && sum > T) {
       // більше, ніж загальний залишок, — розбивку не застосовуємо
       for (const sp of splitIn) if (sp.src && !sp.keep) r.startBy[sp.src.id] -= sp.c;
       sum = 0; r.keep = [];
       r.errors.push(`${isText ? "Сума в описі залишку на початок" : "Розбивка залишку на початок за МВО"} (${fmtC(splitIn.reduce((a, x) => a + x.c, 0))} л) більша за загальний залишок (${fmtC(T)} л).`);
-    } else if (splitIn.length && sum !== T) {
+    } else if (splitIn.length && sum !== T && !onlyGas) {
       (isText ? r.warnings : r.errors).push(`${isText ? "Сума в описі залишку на початок" : "Розбивка залишку на початок за МВО"} (${fmtC(sum)} л) не дорівнює загальному залишку (${fmtC(T)} л)` +
         (isText ? ` — різниця ${fmtC(T - sum)} л віднесена на основне джерело.` : "."));
     }
