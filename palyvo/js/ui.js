@@ -1,5 +1,5 @@
 // HTML-фрагменти карток, KPI і попереднього перегляду (перенесено з ui.py).
-import * as C from "./core.js?v=20261215b";
+import * as C from "./core.js?v=20261215c";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -20,7 +20,7 @@ export function idHtml(v, status, srcTitle = "") {
     ? `<div class='model'>${esc(model)}</div><div class='fr-plate'><div class='ua'><i></i>UA</div><div class='n'>${esc(plate)}</div></div>`
     : `<div class='fr-name'>${esc(model) || "—"}</div>`;
   const rate = C.isWater(v) ? `${fmtNum(v.rate)} л/мотогод` : `${fmtNum(v.rate)} л/100 км`;
-  let chips = `<span class='fr-chip y'>${rate}</span>`;
+  let chips = `<span class='fr-chip y'>${rate}${C.isDual(v) && Number(v.rate_gas) > 0 ? ` · газ ${fmtNum(v.rate_gas)}` : ""}</span>`;
   if (v.fuel) chips += `<span class='fr-chip'>${esc(v.fuel)}</span>`;
   const sub = [v.service ? `служба: ${v.service}` : "", v.month_norm_km ? `норма ${C.isWater(v) ? "роботи" : "пробігу"} ${C.fmtRun(v, v.month_norm_km)} ${C.runUnit(v)}/міс` : ""].filter(Boolean).join(" · ");
   return `<div class='fr-id'>${head}<div class='fr-chips'>${chips}</div><div class='fr-sub'>${sub}</div>` +

@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261215b";
-import * as U from "./ui.js?v=20261215b";
-import { litresWords } from "./words.js?v=20261215b";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261215b";
-import { buildCzRegister, czForm } from "./cz.js?v=20261215b";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261215b";
-import * as ST from "./stock.js?v=20261215b";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261215b";
-import * as X from "./crypto.js?v=20261215b";
-import { qrSvg } from "../vendor/qrcode.js?v=20261215b";
-import { buildXlsx } from "./xlsx.js?v=20261215b";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261215b";
+import * as C from "./core.js?v=20261215c";
+import * as U from "./ui.js?v=20261215c";
+import { litresWords } from "./words.js?v=20261215c";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261215c";
+import { buildCzRegister, czForm } from "./cz.js?v=20261215c";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261215c";
+import * as ST from "./stock.js?v=20261215c";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261215c";
+import * as X from "./crypto.js?v=20261215c";
+import { qrSvg } from "../vendor/qrcode.js?v=20261215c";
+import { buildXlsx } from "./xlsx.js?v=20261215c";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261215c";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -922,7 +922,7 @@ async function pageEntry(q) {
         <div><label>Початок, ${RU(v)}</label>${inp("odo_start", e.odo_start, RU(v), RS(v))}</div>
         <div><label>Кінець, ${RU(v)}</label>${inp("odo_end", e.odo_end, RU(v), RS(v))}</div>
         <div><label>${r.dual ? "Залишок бенз., л" : "Залишок, л"}</label>${inp("fuel_start", lv(r.dual ? C.dualParts(r)[0].startC : r.startC), "л")}</div></div>${r.dual ? `<div class="f3" style="margin-top:6px">
-        <div></div><div></div><div><label title="Авто «Газ/бенз»: залишок газу на початок — у реєстрі окремим рядком">Залишок газу, л</label>${inp("fuel_start_gas", lv(C.dualParts(r)[1].startC), "л")}</div></div>` : ""}${startSrc(r, e)}${startTxt(r, e)}`}
+        <div></div><div>${Number(v.rate_gas) > 0 ? `<label title="Скільки з пробігу за місяць пройдено на газу (за дорожніми листами). Решта — на бензині. Норма на газу ${String(v.rate_gas).replace(".", ",")} л/100 км">з них на газу, км</label>${inp("km_gas", e.km_gas ?? "", "км")}` : ""}</div><div><label title="Авто «Газ/бенз»: залишок газу на початок — у реєстрі окремим рядком">Залишок газу, л</label>${inp("fuel_start_gas", lv(C.dualParts(r)[1].startC), "л")}</div></div>` : ""}${startSrc(r, e)}${startTxt(r, e)}`}
         <div class="js-km">${r.empty ? "" : U.kmHtml(v, r)}</div></div>
       <div><div class="fr-h">${simple ? "Видано палива, л" : "Пальне за джерелами, л"}</div>${tiles(v, r, e)}
         ${unit.profile === "cz" ? `<div class="f3" style="margin-top:6px"><div><label title="Пальне, передане з іншого ТЗ (додається до виданого); якщо з цього авто передали — з мінусом">Передано з ТЗ на ТЗ, л</label>
@@ -1768,7 +1768,9 @@ async function pageFleet() {
     const tr = document.createElement("tr"); tr.dataset.id = v.id || C.newId();
     tr.innerHTML = `${cz ? `<td><input data-f="service" list="czsvc" value="${esc(v.service || "")}" placeholder="ЦЗ" style="width:110px"></td>` : ""}${water ? `<td><select data-f="kind"><option value="" ${C.isWater(v) ? "" : "selected"}>🚗 авто</option><option value="water" ${v.kind === "water" ? "selected" : ""}>🚤 водний</option><option value="moto" ${v.kind === "moto" ? "selected" : ""}>🚜 техніка (мотогод.)</option></select></td>` : ""}<td><input data-f="name" value="${esc(v.name)}" placeholder="${cz ? "Марка" : "Марка модель номер"}"></td>
       ${cz ? `<td><input data-f="plate" value="${esc(v.plate || "")}" placeholder="1714" style="width:110px"></td>` : ""}
-      <td><input data-f="rate" type="number" step="0.1" min="0" value="${v.rate ?? ""}"></td>
+      <td><input data-f="rate" type="number" step="0.1" min="0" value="${v.rate ?? ""}" title="Норма витрати (для «Газ/бенз» — на бензині)">
+        <input data-f="rate_gas" type="number" step="0.1" min="0" value="${v.rate_gas || ""}" placeholder="на газу" title="«Газ/бенз»: норма витрати на газу, л/100 км"
+          style="margin-top:4px;border-color:#7dd3fc;${C.isDual(v) ? "" : "display:none"}"></td>
       <td><input data-f="month_norm_km" type="number" step="${C.isWater(v) ? "0.1" : "10"}" min="0" value="${v.month_norm_km ?? (C.isWater(v) ? "" : 2640)}"></td>
       <td><input data-f="fuel" list="fuels" value="${esc(v.fuel ?? "А-95")}"></td>
       <td class="col-mvo"><div class="mvopick"><input data-f="mvo_text" value="${esc(v.mvo_text)}" placeholder="за замовчуванням — хто склав" title="Можна кілька МВО через кому"><button type="button" class="btn sm js-mvo" title="Вибрати одну або кілька МВО">▾</button><div class="mvomenu"></div></div></td>
@@ -1776,6 +1778,9 @@ async function pageFleet() {
       <td style="white-space:nowrap"><button class="btn sm js-up" title="Вище в списку">▲</button><button class="btn sm js-down" title="Нижче в списку">▼</button>
         <button class="btn sm danger js-del" title="Видалити з довідника">🗑</button></td>`;
     tr.querySelector(".js-del").addEventListener("click", () => { if (confirm("Видалити авто з довідника?")) tr.remove(); });
+    // «Газ/бенз» — друге поле норми (на газу)
+    { const fi = tr.querySelector("[data-f=fuel]"), rg = tr.querySelector("[data-f=rate_gas]");
+      const tg = () => { rg.style.display = C.isDual({ fuel: fi.value }) ? "" : "none"; }; fi.addEventListener("input", tg); fi.addEventListener("change", tg); }
     // порядок авто в довіднику = порядок карток, реєстру й актів (зберігається кнопкою «Зберегти»)
     const flashRow = () => { tr.classList.add("moved"); setTimeout(() => tr.classList.remove("moved"), 600); };
     tr.querySelector(".js-up").addEventListener("click", () => { const p = tr.previousElementSibling; if (p) { p.before(tr); flashRow(); } });
@@ -2535,8 +2540,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261215b")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261215b")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261215c")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261215c")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;

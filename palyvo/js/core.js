@@ -224,7 +224,8 @@ export function normalizeVehicle(v = {}) {
   if (!out.id) out.id = newId();
   if (!out.source) out.source = "smk";
   { const byLabel = Object.fromEntries(LEGACY_SOURCES.map((l) => [l.label, l.id])); if (byLabel[out.source]) out.source = byLabel[out.source]; }
-  for (const k of ["rate", "winter_pct"]) { const n = Number(String(out[k] ?? 0).replace(",", ".")); out[k] = isFinite(n) ? n : 0; }
+  for (const k of ["rate", "winter_pct", "rate_gas"]) { const n = Number(String(out[k] ?? 0).replace(",", ".")); out[k] = isFinite(n) ? n : 0; }
+  if (!out.rate_gas) delete out.rate_gas;
   { const x = Number(String(out.month_norm_km || 0).replace(",", ".")); const n = isWater(out) ? Math.round(x * 10) / 10 : Math.trunc(x); out.month_norm_km = isFinite(n) ? n : 0; }
   out.active = out.active !== false;
   for (const k of ["name", "fuel", "supplier", "mvo_text"]) out[k] = String(out[k] ?? "").trim();
@@ -452,6 +453,19 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
   const wC = 0;                                    // зимової надбавки немає (прибрано з порталу)
   r.normC = isWater(vehicle) ? divHalfUp(Math.round(r.km * 100) * rateC, 100)      // мотогодини × л/мотогод
     : divHalfUp(r.km * rateC * (10000 + wC), 1000000);
+  // «Газ/бенз» з нормою на газу: пробіг ділиться на газ і бензин (поле «з них на газу, км»), кожна частина — за своєю нормою
+  const rateGasC = dual ? toC(vehicle.rate_gas) : 0;
+  let gasNormExact = null;
+  if (rateGasC > 0 && r.km > 0) {
+    if (isBlank(e.km_gas)) r.warnings.push(`«Газ/бенз»: не вказано, скільки км пройдено на газу (норма на газу ${fmtC(rateGasC)} л/100 км) — увесь пробіг пораховано за нормою на бензині.`);
+    else {
+      const kmG = Math.min(Math.max(Math.trunc(Number(e.km_gas) || 0), 0), r.km);
+      if (Number(e.km_gas) > r.km) r.errors.push(`Пробіг на газу (${e.km_gas} км) більший за пробіг за місяць (${r.km} км).`);
+      r.kmGas = kmG;
+      gasNormExact = divHalfUp(kmG * rateGasC * 10000, 1000000);
+      r.normC = divHalfUp((r.km - kmG) * rateC * 10000, 1000000) + gasNormExact;
+    }
+  }
   const avail = r.startC + r.issuedC;
   // загальне правило: витрата за нормою округлюється до цілих літрів (половина — вгору);
   // десяті/соті лишаються лише в залишку (або коли списується весь наявний залишок із сотими)
@@ -517,7 +531,19 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         if (left <= 0) return; take(x, "iss", Math.min(left, remOf(x, "iss")));
       }
     };
-    for (const pool of pools) { smallFirst(pool); for (const kind of phases) greedy(pool, kind); }
+    const runPools = (ps) => { for (const pool of ps) { smallFirst(pool); for (const kind of phases) greedy(pool, kind); } };
+    if (gasNormExact !== null && r.normExactC > 0) {
+      // спершу — витрата на газу з газових джерел, потім бензинова — з бензинових; чого забракло — з решти
+      const total = left, g0 = total * gasNormExact / r.normExactC;
+      const gasT = Math.min(total, r.hasFrac ? Math.round(g0) : Math.round(g0 / 100) * 100);   // без сотих — до цілих літрів
+      left = gasT; runPools(pools.map((p) => p.filter(isGasSrc)));
+      const gasShort = left;
+      left = total - gasT; runPools(pools.map((p) => p.filter((x) => !isGasSrc(x))));
+      const benzShort = left;
+      left = gasShort + benzShort; runPools(pools);
+      if (gasShort > 0) r.warnings.push(`Газу в наявності не вистачило на ${fmtC(gasShort)} л витрати на газу — їх списано з бензину.`);
+      if (benzShort > 0) r.warnings.push(`Бензину в наявності не вистачило на ${fmtC(benzShort)} л — їх списано з газу.`);
+    } else runPools(pools);
     // джерел не вистачило — списуємо з давніх талонів (їх кількість у описі зменшується)
     for (const k of r.keep) { if (left <= 0) break; const take = Math.min(left, k.left); k.left -= take; left -= take; r.keepConsC = (r.keepConsC || 0) + take; }
     if (left > 0 && anchor) r.consBy[anchor.id] += left;   // не має статися (витрата обмежена наявним)
@@ -816,6 +842,7 @@ export function cleanEntry(raw = {}) {
   for (const f of ["odo_start", "odo_end"]) { const x = num2(raw[f]); out[f] = x; }    // км — цілі (рахуються цілими), мотогодини — до сотих
   out.consumed_manual = num2(raw.consumed_manual);
   if ("fuel_start" in raw) out.fuel_start = num2(raw.fuel_start);
+  if (!isBlank(raw.km_gas)) { const g = Math.trunc(Number(String(raw.km_gas).replace(",", "."))); if (isFinite(g) && g >= 0) out.km_gas = g; }   // «Газ/бенз»: км на газу
   if (!isBlank(raw.fuel_start_gas)) { const g = num2(raw.fuel_start_gas); if (g) out.fuel_start_gas = g; }      // авто «Газ/бенз»: залишок газу
   if (raw.start_src) out.start_src = String(raw.start_src);
   if (raw.iss_first === "1" || raw.iss_first === "0") out.iss_first = raw.iss_first;   // порядок списання для цього авто (інакше, ніж у підрозділі)
