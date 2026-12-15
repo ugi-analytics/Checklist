@@ -708,8 +708,12 @@ export function monthVehicles(vehicles, month, sources = LEGACY_SOURCES) {
   const snap = (month && month.snapshot) || {};
   const byId = Object.fromEntries(vehicles.map((v) => [v.id, v]));
   const out = [], seen = new Set();
+  // неактивне чи видалене з автопарку авто лишається в місяці, лише якщо цього місяця по ньому щось внесли
+  // (кінцевий пробіг, видане, ручна витрата, передача); сам лише перенесений залишок на початок — не рахується
+  const own = (e) => !!e && (!isBlank(e.odo_end) || Object.values(e.iss || {}).some((x) => Number(x) > 0)
+    || !isBlank(e.consumed_manual) || (Number(e.xfer) || 0) !== 0);
   for (const v of vehicles) {
-    const hasData = v.id in entries && !calcRow(v, entries[v.id], sources).empty;
+    const hasData = v.id in entries && own(entries[v.id]) && !calcRow(v, entries[v.id], sources).empty;
     if (v.active || hasData) { out.push(v); seen.add(v.id); }
   }
   const norm = (v) => vehName(v).toLowerCase().replace(/\s+/g, " ").trim();
@@ -717,6 +721,8 @@ export function monthVehicles(vehicles, month, sources = LEGACY_SOURCES) {
     if (!seen.has(vid) && !(vid in byId) && vid in snap) {
       const v = normalizeVehicle(snap[vid]);
       if (calcRow(v, e, sources).empty) continue;
+      const twin0 = vehicles.find((x) => norm(x) && norm(x) === norm(v));
+      if (!twin0 && !own(e)) continue;       // видалене авто лише з перенесеним залишком — не показуємо
       // авто видалили з довідника й створили знову (та сама назва/номер) — не дублюємо картку:
       // дані місяця переходять до нового запису, якщо в нього ще нічого не внесено
       const twin = vehicles.find((x) => norm(x) && norm(x) === norm(v));
