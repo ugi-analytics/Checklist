@@ -149,7 +149,7 @@ table.list td.num, table.list th.num { text-align: right; font-variant-numeric: 
 .frc > * { position:relative; z-index:1; }
 .frc.ok{--st:#22c55e} .frc.part{--st:#38bdf8} .frc.warn{--st:#f59e0b} .frc.err{--st:#ef4444}
 .frc.empty{--st:#64748b; background:linear-gradient(100deg,#334155 0%,#1e293b 45%,#1e1b4b 100%);}
-.frc .grid { display:grid; grid-template-columns: 1.45fr 3fr 4.15fr 2.3fr; gap: 22px; align-items: start; }
+.frc .grid { display:grid; grid-template-columns: 1.35fr 3.2fr 4.05fr 2.2fr; gap: 22px; align-items: start; }
 .frc label { display:block; font-size:.72rem; color:#dbeafe; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .frc input[type=text], .frc input[type=number] { width:100%; background:rgba(2,6,23,.55); border:1px dashed rgba(255,255,255,.28); color:#f8fafc; font-weight:700; font-size:1.02rem; padding:9px 10px; }
 .frc input.filled { border:1px solid rgba(250,204,21,.8); box-shadow: inset 0 -2px 0 #facc15; background:rgba(2,6,23,.62); }
@@ -293,7 +293,7 @@ table.list th, table.list td { border-bottom-color: rgba(96,165,250,.14); }
 .who-stats li b::before { content: "● "; color: #22c55e; }
 
 /* ---------- джерела пального в картці авто ---------- */
-.frc .grid.ext { grid-template-columns: 1.3fr 1.9fr 5.6fr 2.2fr; }
+.frc .grid.ext { grid-template-columns: 1.2fr 2.4fr 5.3fr 2.1fr; }
 .f2 { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
 .srcs { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:8px; }
 .srct { background:rgba(2,6,23,.38); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:7px 9px 8px; }
@@ -382,3 +382,7 @@ tr[hidden] { display: none; }
 .vsearch .js-vq { flex: 1; min-width: 240px; }
 .vsearch .js-vf { max-width: 220px; }
 .frc[hidden] { display: none !important; }
+
+/* пробіг (6–7 цифр) має вміщатися: колонки км ширші за залишок */
+.frc .f3 { grid-template-columns: 1.3fr 1.3fr .9fr; gap: 6px; }
+.frc .f3 input[type=number] { min-width: 0; padding-left: 8px; padding-right: 6px; }
