@@ -1,8 +1,8 @@
 // Формування Word: реєстр «Додаток 6» (A4 альбомно) і акт списання (типова форма № З-2, A4 книжково).
 // Перенесено з export_docx.py / export_act.py. D — простір імен бібліотеки docx (window.docx або require("docx")).
-import * as C from "./core.js?v=20261216a";
-import { litresWords } from "./words.js?v=20261216a";
-import * as S from "./stock.js?v=20261216a";
+import * as C from "./core.js?v=20261216b";
+import { litresWords } from "./words.js?v=20261216b";
+import * as S from "./stock.js?v=20261216b";
 
 const FONT = "Times New Roman";
 const cm = (x) => Math.round(x * 567);      // см → twips
@@ -294,8 +294,8 @@ export function buildStock(D, s, ym, res, issTotalNo = 9) {
   for (const g of res.groups) {
     let n = 0;
     for (const l of g.lines) {
-      const { inv, ved } = S.rowCells(l, s, res.mvoCol, s.unit || "");
-      for (const vals of [inv, ved]) { const no = String(++n);
+      const { inv, ved, oth } = S.rowCells(l, s, res.mvoCol, s.unit || "");
+      for (const vals of [inv, ved, ...(oth ? [oth] : [])]) { const no = String(++n);
         body.push((kn) => new D.TableRow({ cantSplit: true, children: [no, ...vals].map((t, i) => c(t, { align: i === 0 ? "right" : "center", keepNext: kn })) })); }
     }
     totRow(many ? `Всього (${g.title})` : "Всього", g.tot);

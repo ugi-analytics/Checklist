@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261216a";
-import * as U from "./ui.js?v=20261216a";
-import { litresWords } from "./words.js?v=20261216a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261216a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216a";
-import * as ST from "./stock.js?v=20261216a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216a";
-import * as X from "./crypto.js?v=20261216a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261216a";
-import { buildXlsx } from "./xlsx.js?v=20261216a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216a";
+import * as C from "./core.js?v=20261216b";
+import * as U from "./ui.js?v=20261216b";
+import { litresWords } from "./words.js?v=20261216b";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216b";
+import { buildCzRegister, czForm } from "./cz.js?v=20261216b";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216b";
+import * as ST from "./stock.js?v=20261216b";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216b";
+import * as X from "./crypto.js?v=20261216b";
+import { qrSvg } from "../vendor/qrcode.js?v=20261216b";
+import { buildXlsx } from "./xlsx.js?v=20261216b";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216b";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -1513,7 +1513,10 @@ async function pageStock(q) {
       <td><input data-f="recv" type="number" min="0" step="0.01" value="${l.recv || ""}" placeholder="0" style="width:90px"></td>
       <td class="num" style="white-space:nowrap">${l.iss_m !== undefined
         ? `<input data-f="iss_m" type="number" min="0" step="0.01" value="${l.iss_m}" style="width:80px;border-color:#fbbf24" title="Видано з цієї накладної — вручну"><button class="btn sm js-isa" title="Повернути автоматичний розподіл" style="margin-left:4px">↺</button><div class="muted" style="font-size:.7rem">вручну</div>`
-        : `<span class="js-iss">${z(r.issC)}</span> <button class="btn sm js-ism" title="Вказати вручну, скільки видано саме з цієї накладної (решту видачі Портал розпише на інші накладні сам)" style="padding:2px 6px">✎</button>`}</td><td class="num"><b class="js-end">${z(r.endC)}</b></td>
+        : `<span class="js-iss">${z(r.issC)}</span> <button class="btn sm js-ism" title="Вказати вручну, скільки видано саме з цієї накладної (решту видачі Портал розпише на інші накладні сам)" style="padding:2px 6px">✎</button>`}
+        <div style="margin-top:4px" title="Видано з цієї накладної не на авто, а на інші потреби (генератори). У Додатку 2 — окремим рядком; на залишок впливає, на реєстр — ні">
+          <input data-f="oth" type="number" min="0" step="0.01" value="${l.oth || ""}" placeholder="+ генератори, л" style="width:120px;font-size:.78rem;padding:3px 6px">
+          <input data-f="oth_note" value="${esc(l.oth_note || "")}" placeholder="примітка" style="width:120px;font-size:.78rem;padding:3px 6px;${l.oth ? "" : "display:none"}"></div></td><td class="num"><b class="js-end">${z(r.endC)}</b></td>
       <td><label style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" data-f="reserve" ${l.reserve ? "checked" : ""}> в наливі / резерв</label>
         <input data-f="note" value="${esc(l.note)}" placeholder="примітка у графу 14" style="width:150px;${l.reserve ? "" : "display:none"}"></td>
       ${res.mvoCol ? "" : `<td><input data-f="nominal" value="${esc(l.nominal)}" placeholder="—" style="width:60px"></td>`}
@@ -1579,7 +1582,9 @@ async function pageStock(q) {
         const on = () => {
           const f = i.dataset.f;
           l[f] = i.type === "checkbox" ? i.checked : f === "start" || f === "recv" ? (Number(String(i.value).replace(",", ".")) || 0)
-            : f === "iss_m" ? (String(i.value).trim() === "" ? 0 : Number(String(i.value).replace(",", ".")) || 0) : i.value;
+            : f === "iss_m" ? (String(i.value).trim() === "" ? 0 : Number(String(i.value).replace(",", ".")) || 0)
+            : f === "oth" ? (Number(String(i.value).replace(",", ".")) || 0) : i.value;
+          if (f === "oth") { const nt = tr.querySelector("[data-f=oth_note]"); if (nt) nt.style.display = l.oth ? "" : "none"; }
           if (f === "reserve") tr.querySelector("[data-f=note]").style.display = i.checked ? "" : "none";
           if (f === "form") i.classList.toggle("need", !i.value);
           if (f === "reserve" && i.checked && !l.note) { l.note = "в наливі"; tr.querySelector("[data-f=note]").value = l.note; }
@@ -2603,8 +2608,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261216a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261216b")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216b")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
