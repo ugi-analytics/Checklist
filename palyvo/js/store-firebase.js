@@ -194,6 +194,13 @@ export function createStore(config) {
       return (await getDocs(q)).docs.map((d) => ({ pog_id: d.id, ...d.data() }));
     },
     savePogSeed: (pogId, data) => setDoc(doc(db, "pogseed", pogId), { ...data, updated_at: nowIso() }),
+    // ПОГ → підрозділ: частина витрати з пального МВО підрозділу (зашифровано відкритим ключем підрозділу)
+    async getUnitInbox(unitId) { const s = await getDoc(doc(db, "unitinbox", unitId)); return s.exists() ? s.data() : null; },
+    saveUnitInbox: (unitId, d) => setDoc(doc(db, "unitinbox", unitId), { ...d, updated_at: nowIso() }),
+    savePogShare: (id, d) => setDoc(doc(db, "pogshare", id), { ...d, updated_at: nowIso() }),
+    async listPogShares(parentId, ym) {
+      return (await getDocs(query(collection(db, "pogshare"), where("parent_id", "==", parentId), where("ym", "==", ym)))).docs.map((x) => ({ id: x.id, ...x.data() }));
+    },
     async getPogSeed(pogId) { const s = await getDoc(doc(db, "pogseed", pogId)); return s.exists() ? s.data() : null; },
     async getFleetCat(unitId) { const s = await getDoc(doc(db, "fleet", unitId)); return s.exists() ? s.data() : null; },
     async listFleetCats() { return (await getDocs(collection(db, "fleet"))).docs.map((d) => ({ unit_id: d.id, ...d.data() })); },

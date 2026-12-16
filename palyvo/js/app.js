@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261216b";
-import * as U from "./ui.js?v=20261216b";
-import { litresWords } from "./words.js?v=20261216b";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216b";
-import { buildCzRegister, czForm } from "./cz.js?v=20261216b";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216b";
-import * as ST from "./stock.js?v=20261216b";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216b";
-import * as X from "./crypto.js?v=20261216b";
-import { qrSvg } from "../vendor/qrcode.js?v=20261216b";
-import { buildXlsx } from "./xlsx.js?v=20261216b";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216b";
+import * as C from "./core.js?v=20261216c";
+import * as U from "./ui.js?v=20261216c";
+import { litresWords } from "./words.js?v=20261216c";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216c";
+import { buildCzRegister, czForm } from "./cz.js?v=20261216c";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216c";
+import * as ST from "./stock.js?v=20261216c";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216c";
+import * as X from "./crypto.js?v=20261216c";
+import { qrSvg } from "../vendor/qrcode.js?v=20261216c";
+import { buildXlsx } from "./xlsx.js?v=20261216c";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216c";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -588,6 +588,7 @@ async function publishPogSeeds(unit, settings = unit.settings) {
     let kc = state.pogKeysC[unit.id];
     if (!kc || Date.now() - kc.t > 30 * 60e3) kc = state.pogKeysC[unit.id] = { t: Date.now(), keys: await store.listPogKeys(unit.id) };
     const keys = kc.keys; if (!keys.length) return;
+    ensureInbox(unit);   // ключ підрозділу для частки ПОГ (пальне МВО підрозділу)
     const seed = C.pickSeed(settings); state.seedH = state.seedH || lsGet("palyvo-seedH") || {};
     for (const k of keys) {
       const h = await X.sha256(k.kid + "|" + unit.id + "|" + JSON.stringify(seed));
@@ -666,6 +667,78 @@ async function rememberKey(unitId, dk, remember) {
   state.keys[unitId] = locked;
   if (remember) await X.keyCache.put(keyCacheId(unitId), locked);
 }
+// --- ПОГ ↔ підрозділ: пальне, видане ПОГ від МВО підрозділу, списує підрозділ.
+// Підрозділ має пару ключів (unit.pogkey; відкритий — у unitinbox), ПОГ шифрує ним свою «частку МВО підрозділу» за місяць.
+async function ensureInbox(unit) {
+  try {
+    if (unit.kind === "pog" || isDisp()) return;
+    if (!unit.pogkey) {
+      const fresh = await store.getUnit(unit.id);
+      unit.pogkey = (fresh && fresh.pogkey) || await X.newPogKeys(unit.dk, X.aadPogKey(unit.id));
+      if (!(fresh && fresh.pogkey)) await store.updateUnit(unit.id, { pogkey: unit.pogkey });
+    }
+    const pubC = lsGet("palyvo-inbox") || {};
+    if (pubC[unit.id] !== unit.pogkey.kid) {
+      await store.saveUnitInbox(unit.id, { spki: unit.pogkey.spki, kid: unit.pogkey.kid });
+      pubC[unit.id] = unit.pogkey.kid; lsSet("palyvo-inbox", pubC);
+    }
+  } catch (err) { console.warn("Ключ підрозділу для ПОГ не створено:", err && err.message); }
+}
+// ПОГ: надіслати підрозділу частку місяця (авто, пробіг, джерела МВО підрозділу: залишки, видане, витрачене)
+async function publishShare(unit, ym, rows) {
+  try {
+    if (unit.kind !== "pog" || !unit.parent_id) return;
+    const part = rows.filter((r) => !r.shared && C.hasParentPart(r)).map((r) => C.splitPart(r, true))
+      .filter((p) => p.startC || p.issuedC || p.consC || p.endC);
+    const st0 = state.shareH = state.shareH || lsGet("palyvo-shareH") || {};
+    const k = unit.id + "_" + ym;
+    if (!part.length && !st0[k]) return;
+    const pub = await store.getUnitInbox(unit.parent_id);
+    if (!pub) { console.warn("Підрозділ ще не має ключа для частки ПОГ"); return; }
+    const data = { pog_name: unit.name, rows: part.map((p) => ({
+      vid: p.vehicle.id, vehicle: { name: p.vehicle.name, plate: p.vehicle.plate || "", fuel: p.vehicle.fuel, rate: p.vehicle.rate, month_norm_km: p.vehicle.month_norm_km, kind: p.vehicle.kind || "" },
+      km: p.km, sources: p.sources.map((x) => ({ id: x.id, fuel: x.fuel, form: x.form, supplier: x.supplier, mvo: x.mvo, label: x.label })),
+      startBy: p.startBy, issued: p.issued, consBy: p.consBy, endBy: p.endBy })) };
+    const h = await X.sha256(pub.kid + "|" + JSON.stringify(data));
+    if (st0[k] === h) return;
+    const sealed = await X.sealForDisp(data, { spki: pub.spki, kid: pub.kid }, `pogshare:${unit.parent_id}:${ym}`);
+    await store.savePogShare(k, { ...sealed, h, parent_id: unit.parent_id, pog_id: unit.id, ym });
+    st0[k] = h; lsSet("palyvo-shareH", st0);
+  } catch (err) { console.warn("Частку для підрозділу не надіслано:", err && err.message); }
+}
+// підрозділ: частки своїх ПОГ за місяць → рядки реєстру й актів (лише перегляд), джерела — підрозділу
+async function sharedRows(unit, ym, sources) {
+  if (unit.kind === "pog" || !unit.pogkey) return [];
+  state.shareC = state.shareC || {};
+  const ck = unit.id + "/" + ym, c = state.shareC[ck];
+  let docs;
+  if (c && Date.now() - c.t < 120e3) docs = c.docs;
+  else { try { docs = await store.listPogShares(unit.id, ym); } catch { return []; } state.shareC[ck] = { t: Date.now(), docs }; }
+  if (!docs.length) return [];
+  let priv; try { priv = await X.openPogPriv(unit.dk, unit.pogkey, X.aadPogKey(unit.id)); } catch { return []; }
+  const n = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const out = [];
+  for (const d of docs) {
+    let data; try { data = await X.openForDisp(d, priv, `pogshare:${unit.id}:${ym}`); } catch { continue; }
+    for (const x of data.rows || []) {
+      // джерело ПОГ → джерело підрозділу (вид, форма, постачальник, МВО); не знайшли — окрема колонка
+      const map = {}, srcs = [];
+      for (const ps of x.sources) {
+        const cand = sources.filter((s) => n(s.form) === n(ps.form) && (!ps.mvo || !s.mvo || n(s.mvo) === n(ps.mvo)));
+        const hit = cand.find((s) => n(s.fuel) === n(ps.fuel) && n(s.supplier) === n(ps.supplier)) || cand.find((s) => !s.fuel || !ps.fuel || n(s.fuel) === n(ps.fuel)) || cand[0];
+        const t = hit || { ...ps, id: "pog:" + ps.id, parent_mvo: false };
+        map[ps.id] = t.id; if (!srcs.includes(t)) srcs.push(t);
+      }
+      const re = (o) => { const r = {}; for (const [id, v] of Object.entries(o || {})) r[map[id]] = (r[map[id]] || 0) + v; return r; };
+      const sum = (o) => Object.values(o).reduce((a, v) => a + v, 0);
+      const startBy = re(x.startBy), issued = re(x.issued), consBy = re(x.consBy), endBy = re(x.endBy);
+      const vehicle = C.normalizeVehicle({ ...x.vehicle, id: `pog:${d.pog_id}:${x.vid}`, name: `${x.vehicle.name} (${data.pog_name || "ПОГ"})`, active: true });
+      out.push({ vehicle, entry: {}, sources: srcs, mainId: null, km: x.km, normC: sum(consBy), consC: sum(consBy), startC: sum(startBy), issuedC: sum(issued), endC: sum(endBy),
+        startBy, issued, consBy, endBy, keep: [], errors: [], warnings: [], empty: false, startSplit: true, shared: true, dual: false, xferC: 0, startParts: [] });
+    }
+  }
+  return out;
+}
 async function monthState(unit, ym) {
   const saved = await readMonth(unit, ym);
   let entries, carried = null;
@@ -678,7 +751,8 @@ async function monthState(unit, ym) {
     if (prev) carried = C.prevYm(ym);
   }
   const vehicles = C.monthVehicles(unit.vehicles, { entries, snapshot: (saved && saved.snapshot) || {} }, sources);
-  return { saved, entries, carried, vehicles, sources };
+  const shared = await sharedRows(unit, ym, sources);
+  return { saved, entries, carried, vehicles, sources, shared };
 }
 async function rowsFor(unit, ym) { return (await monthView(unit, ym)).rows; }
 // керівництво ПОГ: ключ даних кабінету ПОГ загортається відкритим ключем керівництва (лише для кабінетів ПОГ)
@@ -710,11 +784,17 @@ async function parentSettings(parent) {
   return (await decUnit(fresh, await getUnitKey(fresh))).settings;
 }
 // місяць для перегляду й документів: закритий — зі знімка (як у день закриття), відкритий — розрахунок за поточними даними
+// джерела місяця + окремі колонки для частки ПОГ, яких немає серед джерел підрозділу
+function withShared(sources, shared) {
+  const extra = []; for (const r of shared || []) for (const x of r.sources) if (!sources.some((s) => s.id === x.id) && !extra.some((e) => e.id === x.id)) extra.push(x);
+  if (!extra.length) return sources;
+  const out = [...sources, ...extra]; for (const k of ["legacy", "issuedFirst", "azsFirst"]) out[k] = sources[k]; return out;
+}
 function viewOf(unit, st) {
   const fz = st.saved && st.saved.closed && st.saved.frozen;
   if (fz) { const rows = C.frozenRows(fz); rows.notes = fz.notes || st.saved.notes || []; return { st, rows, S: { ...C.DEFAULT_SETTINGS, ...fz.settings }, acts: fz.acts, closed: st.saved }; }
-  const rows = st.vehicles.map((v) => C.calcRow(v, st.entries[v.id], st.sources));
-  rows.sources = st.sources; rows.notes = (st.saved && st.saved.notes) || [];
+  const rows = [...st.vehicles.map((v) => C.calcRow(v, st.entries[v.id], st.sources)), ...(st.shared || [])];
+  rows.sources = withShared(st.sources, st.shared); rows.notes = (st.saved && st.saved.notes) || [];
   return { st, rows, S: unit.settings, acts: C.actList(rows, unit.settings), closed: null };
 }
 async function monthView(unit, ym) { return viewOf(unit, await monthState(unit, ym)); }
@@ -842,6 +922,11 @@ function pageUnitKey(mode, u) {
 // fmt "xlsx" — звичайний підрозділ у Excel (той самий вигляд, що й Word)
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 async function downloadRegister(unit, settings, ym, rows, sources, fmt) {
+  // ПОГ: пальне від МВО підрозділу списує підрозділ — у реєстрі ПОГ лише власне пальне
+  if (unit.kind === "pog" && rows.some(C.hasParentPart)) {
+    const own = rows.map((r) => (C.hasParentPart(r) ? C.splitPart(r, false) : r));
+    own.notes = rows.notes; sources = sources.filter((x) => !C.isParentSrc(x)); own.sources = sources; rows = own;
+  }
   if (fmt === "xlsx" && unit.profile !== "cz") { downloadBytes(buildRegisterXlsx(settings, ym, rows, sources), `Додаток_6_Реєстр_пального_${ym}.xlsx`, XLSX_MIME); return; }
   if (unit.profile === "cz") {
     downloadBytes(buildCzRegister({ ...settings, profile: "cz" }, ym, rows, sources), `Додаток_6_Реєстр_ЦЗ_${ym}.xlsx`,
@@ -1095,6 +1180,7 @@ async function pageEntry(q) {
       }
       const snapshot = { ...((cur && cur.snapshot) || {}), ...Object.fromEntries(st.vehicles.map((v) => [v.id, v])) };
       await writeMonth(unit, ym, { entries: merged, snapshot, sources: SRC.map((x) => ({ ...x })) });
+      if (unit.kind === "pog") { clearTimeout(state.shareT); state.shareT = setTimeout(() => publishShare(unit, ym, st.vehicles.map(calc)), 4000); }
 
       touched.forEach((c) => { const s = c.querySelector(".saving"); s.classList.add("on"); setTimeout(() => s.classList.remove("on"), 1200); });
       if (ss) ss.textContent = others ? `Збережено ✓ ${new Date().toLocaleTimeString("uk-UA")} · ⚠️ хтось інший заповнив ще ${others} авто — їх не затерто; оновіть сторінку (F5), щоб побачити`
@@ -1183,8 +1269,10 @@ async function pageEntry(q) {
   });
   $app.querySelectorAll(".js-reg, .js-regx").forEach((b) => b.addEventListener("click", async () => {
     clearTimeout(timer); if (dirtyCards.size) await saveNow();
-    const rows = st.vehicles.map(calc); rows.notes = (st.saved && st.saved.notes) || [];
-    await downloadRegister(unit, unit.settings, ym, rows, SRC, b.classList.contains("js-regx") ? "xlsx" : "");
+    const rows = [...st.vehicles.map(calc), ...(st.shared || [])]; rows.notes = (st.saved && st.saved.notes) || [];
+    const srcs = withShared(SRC, st.shared); rows.sources = srcs;
+    await downloadRegister(unit, unit.settings, ym, rows, srcs, b.classList.contains("js-regx") ? "xlsx" : "");
+    if (unit.kind === "pog") publishShare(unit, ym, rows);
     store.log("doc_register", ym, unit.id);
   }));
   window.onbeforeunload = () => (dirtyCards.size ? "Є незбережені зміни" : undefined);
@@ -1638,6 +1726,7 @@ async function pageReport(q) {
   const ym = currentYm(q);
   const view = await monthView(unit, ym);
   const { rows, S, closed } = view;
+  if (unit.kind === "pog" && !closed) publishShare(unit, ym, rows);
   const nErr = rows.reduce((a, r) => a + r.errors.length, 0);
   const lay = C.registerLayout(rows, rows.sources, S);
   const actList = view.acts;
@@ -1898,7 +1987,8 @@ async function pageFleet() {
       <td><input data-f="mvo" value="${esc(x.mvo)}" placeholder="з картки авто" style="width:140px"></td>
       <td><input data-f="label" value="${esc(C.LEGACY_SOURCES.some((l) => l.id === x.id && l.label === x.label) ? "" : x.label)}" placeholder="${esc(C.sourceTitle({ ...x, label: "" }))}"></td>
       ${cz ? `<td><select data-f="cz_act">${Object.entries(C.CZ_ACTS).map(([k, t]) => `<option value="${k}" ${C.czActOf(x) === k ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></td>`
-        : `<td class="c"><input data-f="subv" type="checkbox" ${C.isSubv(x) ? "checked" : ""} title="Окремий акт списання (субвенція / благо)"></td>`}
+        : `<td class="c"><input data-f="subv" type="checkbox" ${C.isSubv(x) ? "checked" : ""} title="Окремий акт списання (субвенція / благо)">${unit.kind === "pog"
+          ? `<label style="display:block;font-size:.72rem;white-space:nowrap;margin-top:4px" title="Пальне видав МВО підрозділу — його списує підрозділ: у реєстрі й акті ПОГ цього джерела немає, частка автоматично йде в реєстр і акт підрозділу"><input data-f="parent_mvo" type="checkbox" ${x.parent_mvo ? "checked" : ""}> від МВО підрозділу</label>` : ""}</td>`}
       <td class="c"><input data-f="active" type="checkbox" ${x.active === false ? "" : "checked"}></td>
       <td><button class="btn sm danger js-del" title="Прибрати джерело">🗑</button></td>`;
     const sv = tr.querySelector("[data-f=subv]");
@@ -2608,8 +2698,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261216b")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216b")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261216c")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216c")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;

@@ -1,7 +1,7 @@
 // «Додаток № 2» — звіт про одержане і видане пальне (рух пального в МВО за накладними).
 // МВО вносить накладні (№/дата або від кого, джерело, одержано, «в наливі / резерв»); видане — з реєстру,
 // розписується на накладні того ж джерела: спершу робочі (від старішої), потім ті, що «в наливі / резерв».
-import * as C from "./core.js?v=20261216b";
+import * as C from "./core.js?v=20261216c";
 
 /** Налив (АЗС налив, налив ОВА) і газ — у графах «літри/(кг)»; талони і с/к — у графах «талони (с/к)». */
 export const LIT_FORMS = new Set(["АЗС налив", "Налив ОВА", "Субвенція", "з/ф"]);
@@ -44,6 +44,7 @@ export function issuedFromRows(rows, settings = {}) {
   const out = new Map();
   for (const r of rows) for (const s of r.sources || []) {
     const c = (r.issued || {})[s.id] || 0; if (!c) continue;
+    if (s.parent_mvo && !r.shared) continue;      // ПОГ: пальне МВО підрозділу — у звіті підрозділу, не ПОГ
     const f = C.sourceFor(s, r.vehicle, settings);
     const k = stockKey(s.id, f.fuel);
     if (!out.has(k)) out.set(k, { src: s, fuel: f.fuel, c: 0 });

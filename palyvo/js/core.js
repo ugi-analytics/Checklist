@@ -700,6 +700,25 @@ export function dualParts(r) {
   return [mk(false), mk(true)];
 }
 
+/** ПОГ: пальне, видане МВО підрозділу (джерело з позначкою parent_mvo), — частина рядка лише з цих джерел (pred) або без них. */
+export const isParentSrc = (x) => !!(x && x.parent_mvo);
+export function hasParentPart(r) { return !!r && (r.sources || []).some(isParentSrc); }
+export function splitPart(r, parent) {
+  const ps = (r.sources || []).filter(isParentSrc);
+  const sumP = (o) => ps.reduce((a, x) => a + ((o || {})[x.id] || 0), 0);
+  const keepIds = (o) => Object.fromEntries((r.sources || []).filter((x) => isParentSrc(x) === parent).map((x) => [x.id, (o || {})[x.id] || 0]));
+  const p = { ...r, sources: (r.sources || []).filter((x) => isParentSrc(x) === parent), startBy: keepIds(r.startBy), issued: keepIds(r.issued),
+    consBy: keepIds(r.consBy), endBy: keepIds(r.endBy), frozenTxt: null, startSplit: true };
+  if (parent) Object.assign(p, { startC: sumP(r.startBy), issuedC: sumP(r.issued), consC: sumP(r.consBy), endC: sumP(r.endBy), keep: [], xferC: 0, xferTo: null,
+    entry: { ...r.entry, start_text: "", end_text: "" } });
+  else {
+    Object.assign(p, { startC: r.startC - sumP(r.startBy), issuedC: r.issuedC - sumP(r.issued), consC: r.consC - sumP(r.consBy), endC: r.endC - sumP(r.endBy) });
+    // власний опис залишку лишаємо, якщо частини МВО підрозділу на початок/кінець немає
+    p.entry = { ...r.entry, start_text: sumP(r.startBy) ? "" : r.entry.start_text, end_text: sumP(r.endBy) ? "" : r.entry.end_text };
+  }
+  return p;
+}
+
 export function totals(rows) {
   const t = { km: 0, startC: 0, issued: {}, issuedC: 0, consBy: {}, consC: 0, normC: 0, endC: 0 };
   for (const r of rows) {
@@ -886,6 +905,7 @@ export function actGroups(rows, group = null, settings = {}, mvo = null) {
     for (const s of r.sources) {
       const q = r.consBy[s.id] || 0;
       if (q <= 0) continue;
+      if (s.parent_mvo && !r.shared) continue;   // пальне МВО підрозділу в кабінеті ПОГ списує підрозділ, не ПОГ
       const f = sourceFor(s, r.vehicle, settings);
       if (group !== null && f.group !== group) continue;
       if (mvo !== null && f.mvo !== mvo) continue;

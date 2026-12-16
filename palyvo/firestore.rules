@@ -105,6 +105,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ПОГ → свій підрозділ: відкритий ключ підрозділу (ним ПОГ шифрує частку пального МВО підрозділу)
+    match /unitinbox/{unitId} {
+      allow read: if isAdmin() || inUnit(unitId)
+        || (isActive() && me().role in ['user', 'admin', 'dispatcher'] && pogParent(me().unit_id) == unitId);
+      allow create, update: if (isAdmin() || inUnit(unitId)) && request.resource.data.keys().hasOnly(['spki', 'kid', 'updated_at']);
+      allow delete: if isAdmin();
+    }
+    // частка ПОГ за місяць (пальне, видане МВО підрозділу) — зашифрована ключем підрозділу; пише ПОГ, читає підрозділ
+    match /pogshare/{sid} {
+      allow read: if isAdmin() || inUnit(resource.data.parent_id) || inUnit(resource.data.pog_id);
+      allow create, update: if inUnit(request.resource.data.pog_id)
+        && request.resource.data.parent_id == pogParent(request.resource.data.pog_id)
+        && sid == request.resource.data.pog_id + '_' + request.resource.data.ym
+        && request.resource.data.keys().hasOnly(['enc', 'k', 'kid', 'h', 'parent_id', 'pog_id', 'ym', 'updated_at']);
+      allow delete: if isAdmin();
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin()
         || (isPogSup() && (resource.data.get('pog', false) == true || resource.data.get('pog_req', false) == true)));
