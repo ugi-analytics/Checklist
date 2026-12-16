@@ -83,12 +83,14 @@ export function unitSources(settings = {}) {
 }
 /** «Спочатку видане» окремо для ДП і для бензину (А-95, А-92, газ/бенз) — якщо підрозділ розділив правило за видом пального. */
 function setIssFirstSplit(out, settings, on) {
-  out.issFirstSplit = on && !!settings.iss_first_split;
-  out.issFirstDp = !!settings.iss_first_dp; out.issFirstBenz = !!settings.iss_first_benz;
+  const sc = String(settings.iss_first_scope || "all");
+  out.issFirstScope = on && (sc === "dp" || sc === "benz") ? sc : "all";
 }
+// «спочатку видане» — для всіх авто, лише ДП або лише бензин (А-95, А-92, газ/бенз)
 export function issFirstFor(sources, vehicle) {
-  if (!sources || !sources.issFirstSplit) return !!(sources && sources.issuedFirst);
-  return normFuel(vehicle && vehicle.fuel) === "ДП" ? !!sources.issFirstDp : !!sources.issFirstBenz;
+  if (!sources || !sources.issuedFirst) return false;
+  const dp = normFuel(vehicle && vehicle.fuel) === "ДП";
+  return sources.issFirstScope === "dp" ? dp : sources.issFirstScope === "benz" ? !dp : true;
 }
 /** Джерело АЗС (талони АЗС ГУНП, АЗС налив) або загального фонду. */
 export const isAzsZf = (x) => /азс/i.test(String((x && x.form) || "")) || (x && x.form) === "з/ф";

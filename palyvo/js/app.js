@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261216d";
-import * as U from "./ui.js?v=20261216d";
-import { litresWords } from "./words.js?v=20261216d";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216d";
-import { buildCzRegister, czForm } from "./cz.js?v=20261216d";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216d";
-import * as ST from "./stock.js?v=20261216d";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216d";
-import * as X from "./crypto.js?v=20261216d";
-import { qrSvg } from "../vendor/qrcode.js?v=20261216d";
-import { buildXlsx } from "./xlsx.js?v=20261216d";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216d";
+import * as C from "./core.js?v=20261216e";
+import * as U from "./ui.js?v=20261216e";
+import { litresWords } from "./words.js?v=20261216e";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216e";
+import { buildCzRegister, czForm } from "./cz.js?v=20261216e";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216e";
+import * as ST from "./stock.js?v=20261216e";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216e";
+import * as X from "./crypto.js?v=20261216e";
+import { qrSvg } from "../vendor/qrcode.js?v=20261216e";
+import { buildXlsx } from "./xlsx.js?v=20261216e";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216e";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -788,7 +788,7 @@ async function parentSettings(parent) {
 function withShared(sources, shared) {
   const extra = []; for (const r of shared || []) for (const x of r.sources) if (!sources.some((s) => s.id === x.id) && !extra.some((e) => e.id === x.id)) extra.push(x);
   if (!extra.length) return sources;
-  const out = [...sources, ...extra]; for (const k of ["legacy", "issuedFirst", "azsFirst", "issFirstSplit", "issFirstDp", "issFirstBenz"]) out[k] = sources[k]; return out;
+  const out = [...sources, ...extra]; for (const k of ["legacy", "issuedFirst", "azsFirst", "issFirstScope"]) out[k] = sources[k]; return out;
 }
 function viewOf(unit, st) {
   const fz = st.saved && st.saved.closed && st.saved.frozen;
@@ -1872,11 +1872,9 @@ async function pageFleet() {
         <label class="f">Колонки джерел<select data-k="reg_columns"><option value="all" ${s.reg_columns === "used" ? "" : "selected"}>усі налаштовані джерела</option>
           <option value="used" ${s.reg_columns === "used" ? "selected" : ""}>лише ті, по яких у місяці був рух</option></select></label>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="js-blago" ${s.show_blago === false ? "" : "checked"}> колонка «благо» у «Витрачено»</label>
-        <label style="display:flex;gap:8px;align-items:center" title="Інакше — спочатку залишок на початок, потім видане"><input type="checkbox" class="js-isfirst" ${s.cons_issued_first ? "checked" : ""} ${s.iss_first_split ? "disabled" : ""}> списувати спочатку видане за місяць, потім залишок</label>
-        <label style="display:flex;gap:8px;align-items:center;margin-left:26px" title="Різне правило для авто на дизелі й на бензині"><input type="checkbox" class="js-isplit" ${s.iss_first_split ? "checked" : ""}> окремо для ДП і бензину</label>
-        <div class="js-isplitbox" style="margin-left:52px;${s.iss_first_split ? "" : "display:none"}">
-          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="js-isdp" ${s.iss_first_dp ? "checked" : ""}> ДП — спочатку видане</label>
-          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="js-isbz" ${s.iss_first_benz ? "checked" : ""}> бензин (А-95, А-92, газ/бенз) — спочатку видане</label></div></div></div>
+        <label style="display:flex;gap:8px;align-items:center" title="Інакше — спочатку залишок на початок, потім видане"><input type="checkbox" class="js-isfirst" ${s.cons_issued_first ? "checked" : ""}> списувати спочатку видане за місяць, потім залишок
+          <select class="js-isscope" style="width:auto;margin-left:6px" title="Для яких авто діє правило">
+            ${[["all", "для всіх авто"], ["dp", "лише ДП"], ["benz", "лише бензин"]].map(([k, t]) => `<option value="${k}" ${(s.iss_first_scope || "all") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div></div>
     <div class="panel"><h2>📄 Реквізити бланків</h2><div class="form-grid">
       ${f("org", "Установа (шапка ліворуч)")}${f("dept", "Підрозділ (другий рядок шапки)")}${f("unit", "Графа 2 «Підрозділ» у реєстрі")}
       ${f("title", "Назва реєстру (без «за … року»)", "w2")}${f("appendix", "Номер додатка")}${f("compiler", "Особа, яка склала реєстр (ПІБ для підпису)")}
@@ -2030,9 +2028,6 @@ async function pageFleet() {
   // свої джерела: МВО визначаються джерелами (хто видавав / чий залишок) — колонку МВО авто ховаємо
   const toggleBox = () => { $app.querySelector(".js-srcbox").style.display = custom() ? "" : "none"; $app.querySelector("#veh").classList.toggle("custom", custom()); refreshSrcSelects(); };
   $app.querySelectorAll("input[name=srcmode]").forEach((r) => r.addEventListener("change", toggleBox));
-  $app.querySelector(".js-isplit").addEventListener("change", (ev) => {
-    $app.querySelector(".js-isplitbox").style.display = ev.target.checked ? "" : "none"; $app.querySelector(".js-isfirst").disabled = ev.target.checked;
-  });
   $app.querySelector(".js-addsrc").addEventListener("click", () => { addSrc({ form: "с/к" }); refreshSrcSelects(); });
   $app.querySelector(".js-czsrc")?.addEventListener("click", () => {
     if (sbody.querySelectorAll("tr").length && !confirm("Замінити джерела на набір реєстру ЦЗ (талони, т/н, налив, налив/з, см/к, Ярошенко/Кузнівенко, ОВА)? МВО допишіть самі.")) return;
@@ -2075,8 +2070,8 @@ async function pageFleet() {
     settings.show_blago = $app.querySelector(".js-blago").checked;
     delete settings.start_by_mvo;
     settings.cons_issued_first = $app.querySelector(".js-isfirst").checked;
-    settings.iss_first_split = $app.querySelector(".js-isplit").checked;
-    settings.iss_first_dp = $app.querySelector(".js-isdp").checked; settings.iss_first_benz = $app.querySelector(".js-isbz").checked;
+    settings.iss_first_scope = $app.querySelector(".js-isscope").value;
+    delete settings.iss_first_split; delete settings.iss_first_dp; delete settings.iss_first_benz;
     settings.start_pick = $app.querySelector(".js-spick").checked;
     settings.reg_by_fuel = $app.querySelector(".js-byfuel").checked;
     settings.reg_breakdown = $app.querySelector(".js-breakdown").checked;
@@ -2707,8 +2702,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261216d")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216d")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261216e")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216e")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
