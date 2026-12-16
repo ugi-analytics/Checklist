@@ -77,8 +77,18 @@ export function unitSources(settings = {}) {
   out.legacy = !custom;
   // порядок списання: спочатку видане за місяць, потім залишок на початок (налаштування підрозділу)
   out.issuedFirst = custom && !!settings.cons_issued_first;
+  setIssFirstSplit(out, settings, custom);
   out.azsFirst = custom && !!settings.azs_first;          // першочергово — АЗС і з/ф (вмикає адміністратор для підрозділу)
   return out;
+}
+/** «Спочатку видане» окремо для ДП і для бензину (А-95, А-92, газ/бенз) — якщо підрозділ розділив правило за видом пального. */
+function setIssFirstSplit(out, settings, on) {
+  out.issFirstSplit = on && !!settings.iss_first_split;
+  out.issFirstDp = !!settings.iss_first_dp; out.issFirstBenz = !!settings.iss_first_benz;
+}
+export function issFirstFor(sources, vehicle) {
+  if (!sources || !sources.issFirstSplit) return !!(sources && sources.issuedFirst);
+  return normFuel(vehicle && vehicle.fuel) === "ДП" ? !!sources.issFirstDp : !!sources.issFirstBenz;
 }
 /** Джерело АЗС (талони АЗС ГУНП, АЗС налив) або загального фонду. */
 export const isAzsZf = (x) => /азс/i.test(String((x && x.form) || "")) || (x && x.form) === "з/ф";
@@ -523,7 +533,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
     const pools = [...(prio.length ? [prio] : []), ...(main && !prio.includes(main) ? [[main]] : []), rest.filter((x) => sourceFits(x, vehicle)), rest.filter((x) => !sourceFits(x, vehicle))];
     // правило підрозділу («спочатку видане») можна змінити для окремого авто: iss_first = "1" / "0"
     const ov = e.iss_first || vehicle.iss_first;
-    const issFirst = ov === "1" ? true : ov === "0" ? false : sources.issuedFirst;
+    const issFirst = ov === "1" ? true : ov === "0" ? false : issFirstFor(sources, vehicle);
     const phases = issFirst ? ["iss", "start"] : ["start", "iss"];
     // дрібні видачі (до 10 л) списуються першочергово й повністю — щоб не лишати на залишку «0,18 л»
     const smallFirst = (pool) => {
@@ -973,6 +983,7 @@ export function monthSources(settings = {}, stored = null, asSaved = false) {
     out.legacy = out.every((s) => { const l = LEGACY_SOURCES.find((x) => x.id === s.id); return l && !s.fuel && !s.mvo && !s.supplier && s.form === l.form; })
       && (!Array.isArray(settings.sources) || !settings.sources.length || stored.length === LEGACY_SOURCES.length);
     out.issuedFirst = !out.legacy && !!settings.cons_issued_first;
+    setIssFirstSplit(out, settings, !out.legacy);
     out.azsFirst = !out.legacy && !!settings.azs_first;
     return out;
   }
