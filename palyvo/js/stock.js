@@ -1,7 +1,7 @@
 // «Додаток № 2» — звіт про одержане і видане пальне (рух пального в МВО за накладними).
 // МВО вносить накладні (№/дата або від кого, джерело, одержано, «в наливі / резерв»); видане — з реєстру,
 // розписується на накладні того ж джерела: спершу робочі (від старішої), потім ті, що «в наливі / резерв».
-import * as C from "./core.js?v=20261216e";
+import * as C from "./core.js?v=20261216f";
 
 /** Налив (АЗС налив, налив ОВА) і газ — у графах «літри/(кг)»; талони і с/к — у графах «талони (с/к)». */
 export const LIT_FORMS = new Set(["АЗС налив", "Налив ОВА", "Субвенція", "з/ф"]);
@@ -17,6 +17,15 @@ export const isPass = (t) => /петрун/i.test(String(t || ""));
 
 const num = (v) => { const x = Number(String(v ?? "").replace(",", ".").replace(/\s/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
 /** Рядок накладної: {id, src, fuel, form, supplier, mvo, doc, start, recv, reserve, note, nominal, carried}. */
+/** Видано з накладної поза реєстром авто: генератори, іншому підрозділу, відрядженим на авто іншого підрозділу, інше.
+ *  У залишку накладної віднімається, у Додатку 2 — окремими рядками; на реєстр і акти не впливає. */
+export const EXT_KINDS = { gen: "інші потреби (генератори)", unit: "передано іншому підрозділу", sec: "видано відрядженим (авто іншого підрозділу)", other: "видано поза реєстром" };
+export function extOf(x) {
+  const out = (Array.isArray(x.ext) ? x.ext : []).map((e) => ({ k: EXT_KINDS[e && e.k] ? e.k : "other", q: num(e && e.q), n: String((e && e.n) || "").trim() }))
+    .filter((e) => e.q > 0 || e.n);
+  if (num(x.oth) > 0) out.push({ k: "gen", q: num(x.oth), n: String(x.oth_note || "").trim() });   // старе поле «генератори»
+  return out;
+}
 export function normalizeLine(x = {}) {
   const o = { id: x.id || "n" + Math.random().toString(16).slice(2, 9), src: String(x.src || ""), fuel: String(x.fuel || "").trim(),
     form: String(x.form || "").trim(), supplier: String(x.supplier || "").trim(), mvo: String(x.mvo || "").trim(),
@@ -25,7 +34,7 @@ export function normalizeLine(x = {}) {
     // видано з цієї накладної — вручну (МВО знає, з якої саме видавали); без нього — автоматично за порядком
     ...(x.iss_m !== undefined && x.iss_m !== null && String(x.iss_m).trim() !== "" ? { iss_m: num(x.iss_m) } : {}),
     // видано з накладної не на авто, а на інші потреби (генератори) — у Додатку 2 окремим рядком
-    ...(num(x.oth) > 0 ? { oth: num(x.oth) } : {}), ...(String(x.oth_note || "").trim() ? { oth_note: String(x.oth_note).trim() } : {}) };
+    ...(extOf(x).length ? { ext: extOf(x) } : {}) };
   return o;
 }
 /** Реквізити джерела в рядок накладної (щоб рядок не залежав від пізніших змін у джерелах). */
@@ -61,7 +70,7 @@ export const fuelName = (f) => (C.normFuel(f).startsWith("А") ? `Бензин $
  */
 export function calcStock(stock, rows, sources, settings = {}, ym = "") {
   const all = (stock && stock.lines || []).map(normalizeLine).map((l, i) => ({ ...l, i, startC: Math.round(l.start * 100),
-    recvC: Math.round(l.recv * 100), issC: 0, othC: Math.round((l.oth || 0) * 100), lit: LIT_FORMS.has(l.form) || C.normFuel(l.fuel) === "ГАЗ" }));
+    recvC: Math.round(l.recv * 100), issC: 0, othC: (l.ext || []).reduce((a, e) => a + Math.round(e.q * 100), 0), lit: LIT_FORMS.has(l.form) || C.normFuel(l.fuel) === "ГАЗ" }));
   const errors = [], warnings = [];
   const iss = issuedFromRows(rows, settings);
   // Виняток «Петрунь»: пальне від нього не ведеться за накладними — скільки видано, стільки й одержано,
@@ -111,7 +120,7 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
   const [yy, mm] = ym ? C.parseYm(ym) : [0, 0];
   for (const l of lines) {
     l.endC = l.startC + l.recvC - l.issC - (l.othC || 0);
-    if (l.othC && l.othC > l.startC + l.recvC) errors.push(`Накладна «${l.doc || "без номера"}»: на інші потреби видано ${C.fmtC(l.othC)} л, а на ній є лише ${C.fmtC(l.startC + l.recvC)} л.`);
+    if (l.othC && l.othC > l.startC + l.recvC) errors.push(`Накладна «${l.doc || "без номера"}»: поза реєстром видано ${C.fmtC(l.othC)} л, а на ній є лише ${C.fmtC(l.startC + l.recvC)} л.`);
     if (!l.missing && !l.pass && !l.form) errors.push(`Накладна «${l.doc || "без номера"}»: не вказано вид — талони, смарт-карта (с/к) чи налив.`);
     if (yy && l.recvC && docDate(l.doc) > yy * 10000 + mm * 100 + 31) warnings.push(`Накладна «${l.doc}»: дата пізніша за звітний місяць.`);
     if (yy && l.recvC && docDate(l.doc) && docDate(l.doc) < (yy - 1) * 10000 + mm * 100) warnings.push(`Накладна «${l.doc}»: одержано цього місяця, а дата — понад рік тому. Перевірте рік.`);
@@ -136,13 +145,16 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
     // талони/с/к і налив у цьому рядку — кожне у своїх графах
     const k = [C.normFuel(l.fuel), l.reserve ? 1 : 0, l.pass ? "P" : "", l.sv ? "S" : ""].join("|");
     if (!mm2.has(k)) {
-      const m = { ...l, id: "m:" + k, docs: [], mvos: [], sups: [], forms: [], merged: true, T: null, L: null, startC: 0, recvC: 0, issC: 0, endC: 0, othC: 0, othNotes: [] };
+      const m = { ...l, id: "m:" + k, docs: [], mvos: [], sups: [], forms: [], merged: true, T: null, L: null, startC: 0, recvC: 0, issC: 0, endC: 0, othC: 0, exts: [] };
       mm2.set(k, m); docLines.push(m);
     }
     const m = mm2.get(k), p = l.lit ? "L" : "T";
     if (!m[p]) m[p] = { startC: 0, recvC: 0, issC: 0, endC: 0, othC: 0 };
     for (const f of ["startC", "recvC", "issC", "endC", "othC"]) { m[p][f] += l[f] || 0; m[f] += l[f] || 0; }
-    if (l.oth_note && !m.othNotes.includes(l.oth_note)) m.othNotes.push(l.oth_note);
+    for (const e of l.ext || []) {
+      let g = m.exts.find((y) => y.k === e.k && y.n === e.n); if (!g) m.exts.push(g = { k: e.k, n: e.n, T: 0, L: 0 });
+      g[p] += Math.round(e.q * 100);
+    }
     for (const [arr, x] of [[m.docs, l.doc], [m.mvos, l.mvo], [m.sups, l.supplier], [m.forms, l.form]]) if (x && !arr.includes(x)) arr.push(x);
     if (!m.note && l.note) m.note = l.note;
   }
@@ -162,7 +174,7 @@ export function calcStock(stock, rows, sources, settings = {}, ym = "") {
 }
 /** Перенесення на наступний місяць: накладні з залишком на кінець > 0 стають залишком на початок. */
 export function carryStock(res) {
-  const out = res.lines.filter((l) => l.endC > 0 && !l.missing && !l.pass).map((l) => normalizeLine({ ...l, start: l.endC / 100, recv: 0, carried: true, iss_m: null, oth: 0, oth_note: "" }));
+  const out = res.lines.filter((l) => l.endC > 0 && !l.missing && !l.pass).map((l) => normalizeLine({ ...l, start: l.endC / 100, recv: 0, carried: true, iss_m: null, ext: [], oth: 0, oth_note: "" }));
   // «Петрунь» — лише позначка джерела (без кількостей), щоб і в новому місяці рахувалось «одержано = видано»
   for (const l of res.lines.filter((x) => x.pass)) out.push(normalizeLine({ src: l.src, fuel: l.fuel, form: l.form, supplier: l.supplier, mvo: l.mvo, doc: "Петрунь" }));
   return { lines: out };
@@ -175,10 +187,10 @@ export function rowCells(l, settings, mvoCol, unitShort) {
     const z = (x, f) => (x ? C.fmtC(x[f]) : "");
     const endT = (x) => (x ? [C.fmtC(x.endC), l.reserve ? l.note : ""].filter(Boolean).join(" ") : "");
     const c5 = mvoCol ? l.mvos.map((m) => `МВО-${m}`).join(", ") : fw, c6 = mvoCol ? fw : "";
-    const othN = l.othNotes && l.othNotes.length ? ` (${l.othNotes.join("; ")})` : "";
+
     return { inv: [unitShort, name, l.doc, c5, c6, z(l.T, "startC"), z(l.L, "startC"), z(l.T, "recvC"), z(l.L, "recvC"), "", "", endT(l.T), endT(l.L)],
       ved: [unitShort, name, "відомість №", "", mvoCol ? fw : "", "", "", "", "", z(l.T, "issC"), z(l.L, "issC"), "", ""],
-      ...(l.othC ? { oth: [unitShort, name, "інші потреби (генератори)" + othN, "", "", "", "", "", "", l.T && l.T.othC ? C.fmtC(l.T.othC) : "", l.L && l.L.othC ? C.fmtC(l.L.othC) : "", "", ""] } : {}) };
+      ext: (l.exts || []).map((e) => [unitShort, name, EXT_KINDS[e.k] + (e.n ? ` (${e.n})` : ""), "", "", "", "", "", "", e.T ? C.fmtC(e.T) : "", e.L ? C.fmtC(e.L) : "", "", ""]) };
   }
   const name = [fuelName(l.fuel), formWord(l.form), l.supplier].filter(Boolean).join(" ");
   const fw = formWord(l.form);
@@ -191,7 +203,8 @@ export function rowCells(l, settings, mvoCol, unitShort) {
   const end = [T ? endTxt : "", T ? "" : endTxt];
   const inv = [unitShort, name, l.doc, c5, c6, T ? z(l.startC) : "", T ? "" : z(l.startC), T ? z(l.recvC) : "", T ? "" : z(l.recvC), "", "", ...end];
   const ved = [unitShort, name, "відомість №", "", mvoCol ? fw : "", "", "", "", "", T ? z(l.issC) : "", T ? "" : z(l.issC), "", ""];
-  // видане на інші потреби (генератори) — окремим рядком під відомістю
-  const oth = l.othC ? [unitShort, name, "інші потреби (генератори)" + (l.oth_note ? ` (${l.oth_note})` : ""), "", "", "", "", "", "", T ? z(l.othC) : "", T ? "" : z(l.othC), "", ""] : null;
-  return { inv, ved, ...(oth ? { oth } : {}) };
+  // видане поза реєстром (генератори, іншому підрозділу, відрядженим) — окремими рядками під відомістю
+  const ext = (l.ext || []).filter((e) => e.q > 0).map((e) => { const c = Math.round(e.q * 100);
+    return [unitShort, name, EXT_KINDS[e.k] + (e.n ? ` (${e.n})` : ""), "", "", "", "", "", "", T ? z(c) : "", T ? "" : z(c), "", ""]; });
+  return { inv, ved, ext };
 }

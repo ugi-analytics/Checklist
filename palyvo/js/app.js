@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261216e";
-import * as U from "./ui.js?v=20261216e";
-import { litresWords } from "./words.js?v=20261216e";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216e";
-import { buildCzRegister, czForm } from "./cz.js?v=20261216e";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216e";
-import * as ST from "./stock.js?v=20261216e";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216e";
-import * as X from "./crypto.js?v=20261216e";
-import { qrSvg } from "../vendor/qrcode.js?v=20261216e";
-import { buildXlsx } from "./xlsx.js?v=20261216e";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216e";
+import * as C from "./core.js?v=20261216f";
+import * as U from "./ui.js?v=20261216f";
+import { litresWords } from "./words.js?v=20261216f";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216f";
+import { buildCzRegister, czForm } from "./cz.js?v=20261216f";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216f";
+import * as ST from "./stock.js?v=20261216f";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216f";
+import * as X from "./crypto.js?v=20261216f";
+import { qrSvg } from "../vendor/qrcode.js?v=20261216f";
+import { buildXlsx } from "./xlsx.js?v=20261216f";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216f";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -1588,6 +1588,15 @@ async function pageStock(q) {
     return `<div style="margin-top:4px"><select class="js-mv" title="Перенести накладну до іншого джерела — тоді на неї списуватиметься видане саме з того джерела" style="font-size:.75rem;padding:2px 6px;max-width:260px">
       <option value="">↔ перенести в інше джерело…</option>${alt.map((x) => `<option value="${esc(x.id)}">${esc(C.sourceTitle(x))}</option>`).join("")}</select></div>`;
   };
+  // видане поза реєстром авто (генератори, іншому підрозділу, відрядженим)
+  const extRows = (l) => {
+    if (!Array.isArray(l.ext)) l.ext = ST.extOf(l); delete l.oth; delete l.oth_note;
+    return l.ext.map((e, i) => `<div class="row" data-ei="${i}" style="gap:4px;margin-bottom:3px;flex-wrap:nowrap;justify-content:flex-end">
+      <select data-e="k" style="width:auto;font-size:.72rem;padding:2px 4px">${Object.entries(ST.EXT_KINDS).map(([k, t]) => `<option value="${k}" ${e.k === k ? "selected" : ""}>${{ gen: "генератори", unit: "іншому підрозділу", sec: "відрядженим", other: "інше" }[k]}</option>`).join("")}</select>
+      <input data-e="q" type="number" min="0" step="0.01" value="${e.q || ""}" placeholder="л" style="width:62px;font-size:.75rem;padding:2px 4px">
+      <input data-e="n" value="${esc(e.n || "")}" placeholder="кому / документ" style="width:120px;font-size:.72rem;padding:2px 4px">
+      <button class="btn sm danger js-extdel" style="padding:1px 5px" title="Прибрати">✕</button></div>`).join("");
+  };
   const lineRow = (l) => {
     const r = res.lines.find((x) => x.id === l.id) || { issC: 0, endC: 0 };
     if (ro) return `<tr><td>${esc(l.doc)}${l.carried ? ` <span class="pill mut">з ${prevTitle}</span>` : ""}</td><td>${esc(ST.formWord(l.form))}</td><td class="num">${z(l.startC)}</td><td class="num">${z(l.recvC)}</td>
@@ -1602,9 +1611,7 @@ async function pageStock(q) {
       <td class="num" style="white-space:nowrap">${l.iss_m !== undefined
         ? `<input data-f="iss_m" type="number" min="0" step="0.01" value="${l.iss_m}" style="width:80px;border-color:#fbbf24" title="Видано з цієї накладної — вручну"><button class="btn sm js-isa" title="Повернути автоматичний розподіл" style="margin-left:4px">↺</button><div class="muted" style="font-size:.7rem">вручну</div>`
         : `<span class="js-iss">${z(r.issC)}</span> <button class="btn sm js-ism" title="Вказати вручну, скільки видано саме з цієї накладної (решту видачі Портал розпише на інші накладні сам)" style="padding:2px 6px">✎</button>`}
-        <div style="margin-top:4px" title="Видано з цієї накладної не на авто, а на інші потреби (генератори). У Додатку 2 — окремим рядком; на залишок впливає, на реєстр — ні">
-          <input data-f="oth" type="number" min="0" step="0.01" value="${l.oth || ""}" placeholder="+ генератори, л" style="width:120px;font-size:.78rem;padding:3px 6px">
-          <input data-f="oth_note" value="${esc(l.oth_note || "")}" placeholder="примітка" style="width:120px;font-size:.78rem;padding:3px 6px;${l.oth ? "" : "display:none"}"></div></td><td class="num"><b class="js-end">${z(r.endC)}</b></td>
+        <div class="js-ext" style="margin-top:4px">${extRows(l)}<button class="btn sm js-extadd" style="padding:2px 6px;font-size:.72rem" title="Видано з цієї накладної не на авто реєстру: генератори, іншому підрозділу, відрядженим на авто іншого підрозділу. Віднімається із залишку накладної, у Додатку 2 — окремим рядком; на реєстр і акти не впливає">+ видано поза реєстром</button></div></td><td class="num"><b class="js-end">${z(r.endC)}</b></td>
       <td><label style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" data-f="reserve" ${l.reserve ? "checked" : ""}> в наливі / резерв</label>
         <input data-f="note" value="${esc(l.note)}" placeholder="примітка у графу 14" style="width:150px;${l.reserve ? "" : "display:none"}"></td>
       ${res.mvoCol ? "" : `<td><input data-f="nominal" value="${esc(l.nominal)}" placeholder="—" style="width:60px"></td>`}
@@ -1670,9 +1677,7 @@ async function pageStock(q) {
         const on = () => {
           const f = i.dataset.f;
           l[f] = i.type === "checkbox" ? i.checked : f === "start" || f === "recv" ? (Number(String(i.value).replace(",", ".")) || 0)
-            : f === "iss_m" ? (String(i.value).trim() === "" ? 0 : Number(String(i.value).replace(",", ".")) || 0)
-            : f === "oth" ? (Number(String(i.value).replace(",", ".")) || 0) : i.value;
-          if (f === "oth") { const nt = tr.querySelector("[data-f=oth_note]"); if (nt) nt.style.display = l.oth ? "" : "none"; }
+            : f === "iss_m" ? (String(i.value).trim() === "" ? 0 : Number(String(i.value).replace(",", ".")) || 0) : i.value;
           if (f === "reserve") tr.querySelector("[data-f=note]").style.display = i.checked ? "" : "none";
           if (f === "form") i.classList.toggle("need", !i.value);
           if (f === "reserve" && i.checked && !l.note) { l.note = "в наливі"; tr.querySelector("[data-f=note]").value = l.note; }
@@ -1680,6 +1685,18 @@ async function pageStock(q) {
         };
         i.addEventListener("input", on); i.addEventListener("change", on);
       });
+      const extBox = tr.querySelector(".js-ext");
+      const bindExt = () => {
+        extBox.querySelectorAll("[data-ei]").forEach((row) => {
+          const e = l.ext[+row.dataset.ei];
+          row.querySelectorAll("[data-e]").forEach((inp) => inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
+            e[inp.dataset.e] = inp.dataset.e === "q" ? (Number(String(inp.value).replace(",", ".")) || 0) : inp.value; refresh(); schedule();
+          }));
+          row.querySelector(".js-extdel").addEventListener("click", () => { l.ext.splice(+row.dataset.ei, 1); paint(); schedule(200); });
+        });
+      };
+      bindExt();
+      extBox.querySelector(".js-extadd").addEventListener("click", () => { l.ext.push({ k: "unit", q: 0, n: "" }); paint(); $b.querySelector(`tr[data-id="${l.id}"] [data-ei="${l.ext.length - 1}"] [data-e=q]`)?.focus(); });
       tr.querySelector(".js-ism")?.addEventListener("click", () => {
         const r = res.lines.find((x) => x.id === l.id); l.iss_m = r ? r.issC / 100 : 0; paint(); schedule(200);
         $b.querySelector(`tr[data-id="${l.id}"] [data-f=iss_m]`)?.select();
@@ -2702,8 +2719,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261216e")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216e")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261216f")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216f")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
