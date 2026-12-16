@@ -1,7 +1,7 @@
 // Режим ЦЗ: реєстр (Додаток 6) у Excel — як у реєстрі ЦЗ (служба, марка, номер, джерела за назвами колонок,
 // «передано з ТЗ на ТЗ», формули «всього» і залишку, порожня «Примітка»).
-import * as C from "./core.js?v=20261215d";
-import { buildSheet, ST, ref, col } from "./xlsxcz.js?v=20261215d";
+import * as C from "./core.js?v=20261216a";
+import { buildSheet, ST, ref, col } from "./xlsxcz.js?v=20261216a";
 
 const LOC = ["січні", "лютому", "березні", "квітні", "травні", "червні", "липні", "серпні", "вересні", "жовтні", "листопаді", "грудні"];
 const SHORT = { "талони": "т", "т/н": "т/н", "налив": "н", "налив/з": "н/з", "см/к": "см/к", "ова": "ова" };
@@ -88,9 +88,19 @@ export function buildCzRegister(s, ym, rows, sources) {
   sumC(5, n2(rows.reduce((a, x) => a + x.startC, 0)));
   for (let c = cI; c <= cE; c++) sumC(c, undefined);
   r += 1;
-  // Примітка — завжди, порожня (заповнюється вручну)
+  // Примітка: рядки з «Введення даних» (марка, номер, кількість, вид, текст); якщо порожня — 10 рядків для ручного заповнення
   put(r, 1, "Примітка", ST.totT); mg(r, 1, r, 2); put(r, 2, "", ST.totT); r++;
-  for (let k = 0; k < 10; k++) { box(r, 1, r, cCt, ST.txt); mg(r, cI, r, cCt); r++; }
+  const notes = (rows.notes || []).filter((x) => x && [x.name, x.plate, x.qty, x.kind, x.text].some((y) => String(y ?? "").trim()));
+  const noteRows = [];
+  for (const nt of notes) {
+    box(r, 1, r, cCt, ST.txt); mg(r, 5, r, 6); mg(r, cI, r, cCt);
+    put(r, 2, String(nt.name || ""), ST.txt); put(r, 3, String(nt.plate || ""), ST.ctr);
+    const q = String(nt.qty ?? "").trim(), qn = Number(q.replace(",", "."));
+    put(r, 4, q === "" ? "" : isFinite(qn) && /^[\d.,]+$/.test(q) ? qn : q, isFinite(qn) && /^[\d.,]+$/.test(q) ? ST.num1 : ST.ctr);
+    put(r, 5, String(nt.kind || ""), ST.ctr); put(r, cI, String(nt.text || ""), ST.txt);
+    noteRows.push([r, nt]); r++;
+  }
+  for (let k = 0; k < (notes.length ? 0 : 10); k++) { box(r, 1, r, cCt, ST.txt); mg(r, 5, r, 6); mg(r, cI, r, cCt); r++; }
   r += 1;
   put(r, 1, "Підпис особи, яка склала реєстр:", ST.sign); mg(r, 1, r, 5);
   put(r, 7, String(s.compiler || "").trim(), ST.sign); r++;
@@ -108,5 +118,8 @@ export function buildCzRegister(s, ym, rows, sources) {
     const n = Math.max(lines(v.service || "ЦЗ", widths[1]), lines(nameOf(v), widths[2]), lines(czForm(row, "start"), widths[6]), lines(czForm(row, "end"), widths[cE + 1]));
     heights[k] = Math.max(16, n * 14.5);
   });
+  // висота рядків примітки — за довжиною тексту (широке поле від «Видано» до «Витрачено»)
+  const noteW = widths.slice(cI, cCt + 1).reduce((a, x) => a + x, 0);
+  for (const [k, nt] of noteRows) heights[k] = Math.max(16, Math.max(lines(nt.text, noteW), lines(nt.name, widths[2]), lines(nt.kind, widths[5] + widths[6])) * 14.5);
   return buildSheet({ name: "Реєстр", cells, merges, widths, landscape: true, repeatRows: [H, H + 2], heights, freeze: [4, H + 3] });
 }

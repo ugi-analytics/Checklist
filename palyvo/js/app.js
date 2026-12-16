@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261215d";
-import * as U from "./ui.js?v=20261215d";
-import { litresWords } from "./words.js?v=20261215d";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261215d";
-import { buildCzRegister, czForm } from "./cz.js?v=20261215d";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261215d";
-import * as ST from "./stock.js?v=20261215d";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261215d";
-import * as X from "./crypto.js?v=20261215d";
-import { qrSvg } from "../vendor/qrcode.js?v=20261215d";
-import { buildXlsx } from "./xlsx.js?v=20261215d";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261215d";
+import * as C from "./core.js?v=20261216a";
+import * as U from "./ui.js?v=20261216a";
+import { litresWords } from "./words.js?v=20261216a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261216a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261216a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261216a";
+import * as ST from "./stock.js?v=20261216a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261216a";
+import * as X from "./crypto.js?v=20261216a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261216a";
+import { buildXlsx } from "./xlsx.js?v=20261216a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261216a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -639,6 +639,8 @@ async function writeMonth(unit, ym, data, extra = {}) {
   const cur = raw ? (raw.enc ? { ...raw, ...(await X.decJson(unit.dk, raw.enc, X.aadMonth(unit.id, ym))) } : raw) : null;
   // накладні «Додатка 2» живуть у тому ж записі місяця — збереження карток авто їх не затирає
   if (!("stock" in data) && cur && cur.stock) data = { ...data, stock: cur.stock };
+  // примітка до реєстру (ЦЗ) — у тому ж записі місяця; збереження карток її не чіпає
+  if (!("notes" in data) && cur && cur.notes) data = { ...data, notes: cur.notes };
   // попередня версія — у журнал версій: якщо карток із даними стає менше, і не частіше ніж раз на 10 хв
   if (raw && raw.enc) {
     const was = filledN(cur.entries), now = filledN(data.entries), k = unit.id + "/" + ym;
@@ -710,9 +712,9 @@ async function parentSettings(parent) {
 // місяць для перегляду й документів: закритий — зі знімка (як у день закриття), відкритий — розрахунок за поточними даними
 function viewOf(unit, st) {
   const fz = st.saved && st.saved.closed && st.saved.frozen;
-  if (fz) return { st, rows: C.frozenRows(fz), S: { ...C.DEFAULT_SETTINGS, ...fz.settings }, acts: fz.acts, closed: st.saved };
+  if (fz) { const rows = C.frozenRows(fz); rows.notes = fz.notes || st.saved.notes || []; return { st, rows, S: { ...C.DEFAULT_SETTINGS, ...fz.settings }, acts: fz.acts, closed: st.saved }; }
   const rows = st.vehicles.map((v) => C.calcRow(v, st.entries[v.id], st.sources));
-  rows.sources = st.sources;
+  rows.sources = st.sources; rows.notes = (st.saved && st.saved.notes) || [];
   return { st, rows, S: unit.settings, acts: C.actList(rows, unit.settings), closed: null };
 }
 async function monthView(unit, ym) { return viewOf(unit, await monthState(unit, ym)); }
@@ -744,6 +746,7 @@ async function closeMonth(unit, ym) {
   const frozen = C.freezeMonth(v.rows, unit.settings, st.sources);
   const so = await stockOf(unit, ym, v);
   if (so.res.lines.length) frozen.stock = JSON.parse(JSON.stringify(so.res));
+  if (st.saved && st.saved.notes && st.saved.notes.length) frozen.notes = st.saved.notes;
   const snapshot = Object.fromEntries(st.vehicles.map((x) => [x.id, x]));
   // відкрито в базі лише позначку «закрито» (для правил доступу); хто й коли закрив — у зашифрованих даних
   await writeMonth(unit, ym, { entries: st.entries, snapshot, sources: st.sources.map((x) => ({ ...x })), frozen,
@@ -948,12 +951,72 @@ async function pageEntry(q) {
       <select class="js-vf"><option value="">усі авто</option><option value="empty">не заповнені</option><option value="part">заповнені частково</option><option value="err">з помилками</option><option value="done">заповнені</option></select>
       <span class="muted js-vn"></span></div>` : ""}
     <div style="margin-top:14px">${cards}</div>
+    ${unit.profile === "cz" ? `<div class="panel js-notes"><h2>📝 Примітка до реєстру</h2>
+      <p class="muted" style="margin-top:-4px">Рядки підуть у «Примітку» реєстру Excel: марка, номер, кількість, вид і текст. Зберігаються разом з місяцем — після змін і повторного вивантаження нічого не треба вписувати знову. Виберіть авто зі списку — марка й номер підставляться самі.</p>
+      <div class="tblwrap"><table class="edit"><thead><tr><th style="min-width:170px">Авто</th><th>Марка ТЗ</th><th>Номер</th><th>К-сть</th><th>Вид</th><th style="min-width:320px">Текст примітки</th><th></th></tr></thead><tbody class="js-nbody"></tbody></table></div>
+      <div class="row" style="margin-top:8px;gap:8px"><button class="btn sm js-nadd">➕ Рядок</button><button class="btn sm js-nprev">↪️ Підтягнути примітку з попереднього місяця</button><span class="muted js-nstate"></span></div></div>` : ""}
     <div class="stickybar"><button class="btn primary js-reg">📥 Реєстр «Додаток 6» ${regLabel(unit)}</button>${unit.profile === "cz" ? "" : `<button class="btn js-regx" title="Той самий реєстр у форматі Excel">📊 Реєстр у Excel</button>`}
       <a class="btn sky" href="#/report?ym=${ym}">🧾 Акти списання та перегляд</a>
       <span class="muted js-savestate">Дані зберігаються автоматично після кожної зміни.</span></div>`);
   bindMonthPicker();
 
   const cardEls = [...$app.querySelectorAll(".frc")];
+  // --- примітка до реєстру (ЦЗ): довільна кількість рядків, зберігається в записі місяця
+  const nbody = $app.querySelector(".js-nbody");
+  if (nbody) {
+    let notes = ((st.saved && st.saved.notes) || []).map((x) => ({ ...x }));
+    const nstate = $app.querySelector(".js-nstate");
+    const vehAll = [...unit.vehicles];
+    const vOpt = (cur) => `<option value="">— вручну —</option>` + vehAll.map((v) => `<option value="${esc(v.id)}" ${v.id === cur ? "selected" : ""}>${esc(C.vehName(v))}${v.active === false ? " (неактивне)" : ""}</option>`).join("");
+    let ntimer = null;
+    const saveNotes = async () => {
+      try {
+        nstate.textContent = "Збереження…";
+        const cur = await readMonth(unit, ym);
+        const clean = notes.filter((x) => [x.name, x.plate, x.qty, x.kind, x.text].some((y) => String(y ?? "").trim()));
+        await writeMonth(unit, ym, { entries: cur ? cur.entries || {} : { ...entries }, snapshot: cur ? cur.snapshot || {} : Object.fromEntries(st.vehicles.map((v) => [v.id, v])),
+          sources: cur ? cur.sources || SRC : SRC.map((x) => ({ ...x })), notes: clean });
+        st.saved = { ...(st.saved || {}), notes: clean };
+        nstate.textContent = "Примітку збережено ✓ " + new Date().toLocaleTimeString("uk-UA");
+      } catch (err) { nstate.textContent = "⚠️ Примітку не збережено: " + store.errUa(err); }
+    };
+    const nsched = () => { clearTimeout(ntimer); nstate.textContent = "…"; ntimer = setTimeout(saveNotes, 1200); };
+    const paintN = () => {
+      nbody.innerHTML = "";
+      notes.forEach((nt, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><select class="js-nv">${vOpt(nt.vid)}</select></td>
+          <td><input data-n="name" value="${esc(nt.name || "")}" style="width:130px"></td>
+          <td><input data-n="plate" value="${esc(nt.plate || "")}" style="width:80px"></td>
+          <td><input data-n="qty" value="${esc(nt.qty ?? "")}" style="width:60px" placeholder="л"></td>
+          <td><input data-n="kind" value="${esc(nt.kind || "")}" style="width:110px" placeholder="т, н, см/к…"></td>
+          <td><textarea data-n="text" rows="2" style="width:100%;min-width:300px" placeholder="напр. Передана до ЦЗ з МРВП наказ №2231 від 24.09.2026 р">${esc(nt.text || "")}</textarea></td>
+          <td style="white-space:nowrap"><button class="btn sm js-nup" title="Вище">▲</button><button class="btn sm js-ndn" title="Нижче">▼</button><button class="btn sm danger js-ndel" title="Видалити рядок">🗑</button></td>`;
+        tr.querySelectorAll("[data-n]").forEach((inp) => inp.addEventListener("input", () => { nt[inp.dataset.n] = inp.value; nsched(); }));
+        tr.querySelector(".js-nv").addEventListener("change", (ev) => {
+          const v = vehAll.find((x) => x.id === ev.target.value); nt.vid = v ? v.id : "";
+          if (v) { const pl = String(v.plate || "").trim(); nt.name = pl ? v.name : C.vehName(v).replace(/\s*\S*\d\S*\s*$/, "") || v.name; nt.plate = pl || (C.vehName(v).match(/\S*\d\S*\s*$/) || [""])[0].trim(); }
+          paintN(); nsched();
+        });
+        tr.querySelector(".js-ndel").addEventListener("click", () => { notes.splice(i, 1); paintN(); nsched(); });
+        tr.querySelector(".js-nup").addEventListener("click", () => { if (i) { [notes[i - 1], notes[i]] = [notes[i], notes[i - 1]]; paintN(); nsched(); } });
+        tr.querySelector(".js-ndn").addEventListener("click", () => { if (i < notes.length - 1) { [notes[i + 1], notes[i]] = [notes[i], notes[i + 1]]; paintN(); nsched(); } });
+        nbody.appendChild(tr);
+      });
+      if (!notes.length) nbody.innerHTML = `<tr><td colspan="7" class="muted">Приміток ще немає. «➕ Рядок» — додати; у реєстрі тоді буде стільки рядків, скільки тут.</td></tr>`;
+    };
+    $app.querySelector(".js-nadd").addEventListener("click", () => { notes.push({ vid: "", name: "", plate: "", qty: "", kind: "", text: "" }); paintN(); nbody.querySelector("tr:last-child select")?.focus(); });
+    $app.querySelector(".js-nprev").addEventListener("click", async () => {
+      try {
+        const pm = await readMonth(unit, C.prevYm(ym));
+        const pn = (pm && ((pm.closed && pm.frozen && pm.frozen.notes) || pm.notes)) || [];
+        if (!pn.length) { alert("У попередньому місяці примітки немає."); return; }
+        if (notes.length && !confirm(`Додати ${pn.length} рядк(ів) примітки з ${C.monthTitle(C.prevYm(ym))} до наявних?`)) return;
+        notes.push(...pn.map((x) => ({ ...x }))); paintN(); nsched();
+      } catch (err) { alert("Не вдалося: " + store.errUa(err)); }
+    });
+    paintN();
+  }
   // пошук і фільтр карток (підрозділи з понад 10 авто)
   const vq = $app.querySelector(".js-vq");
   if (vq) {
@@ -1120,7 +1183,7 @@ async function pageEntry(q) {
   });
   $app.querySelectorAll(".js-reg, .js-regx").forEach((b) => b.addEventListener("click", async () => {
     clearTimeout(timer); if (dirtyCards.size) await saveNow();
-    const rows = st.vehicles.map(calc);
+    const rows = st.vehicles.map(calc); rows.notes = (st.saved && st.saved.notes) || [];
     await downloadRegister(unit, unit.settings, ym, rows, SRC, b.classList.contains("js-regx") ? "xlsx" : "");
     store.log("doc_register", ym, unit.id);
   }));
@@ -2540,8 +2603,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261215d")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261215d")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261216a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261216a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
