@@ -538,9 +538,12 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
       }
     };
     // правило підрозділу «спершу АЗС і з/ф» (напр. УКР): спочатку все з АЗС (талони АЗС ГУНП, АЗС налив) і загального фонду
-    const prio = sources.azsFirst ? list.filter((x) => isAzsZf(x) && sourceFits(x, vehicle)) : [];
-    const rest = list.filter((x) => (!main || x.id !== main.id) && !prio.includes(x));
-    const pools = [...(prio.length ? [prio] : []), ...(main && !prio.includes(main) ? [[main]] : []), rest.filter((x) => sourceFits(x, vehicle)), rest.filter((x) => !sourceFits(x, vehicle))];
+    // «Газ/бенз» без розбивки пробігу: спершу газ (залишок і видане), потім бензин
+    const gasPrio = dual && gasNormExact === null ? list.filter(isGasSrc) : [];
+    const prio = sources.azsFirst ? list.filter((x) => isAzsZf(x) && sourceFits(x, vehicle) && !gasPrio.includes(x)) : [];
+    const rest = list.filter((x) => (!main || x.id !== main.id) && !prio.includes(x) && !gasPrio.includes(x));
+    const pools = [...(gasPrio.length ? [gasPrio] : []), ...(prio.length ? [prio] : []), ...(main && !prio.includes(main) && !gasPrio.includes(main) ? [[main]] : []),
+      rest.filter((x) => sourceFits(x, vehicle)), rest.filter((x) => !sourceFits(x, vehicle))];
     // правило підрозділу («спочатку видане») можна змінити для окремого авто: iss_first = "1" / "0"
     const ov = e.iss_first || vehicle.iss_first;
     const issFirst = ov === "1" ? true : ov === "0" ? false : issFirstFor(sources, vehicle);
