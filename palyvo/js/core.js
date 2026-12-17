@@ -288,6 +288,7 @@ export function textForms(low) {
 }
 
 /** Порівняння слів опису без огляду на «и/і/ї», «е/є», «ґ/г», апостроф і регістр («ивашина» = «Івашина»). */
+export const mvEq = (a, b) => nmz(String(a || "").trim()) === nmz(String(b || "").trim());
 export const nmz = (t) => String(t || "").toLowerCase().replace(/[іїиы]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`ʼ]/g, "");
 /** Постачальник у тексті — латиницею чи кирилицею («укрнафта» = UKRNAFTA, «вог» = WOG, «окко» = OKKO, «бвс» = BVS). */
 export function supIn(hint, sup) {
@@ -351,15 +352,15 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         const form = textForms(p.low);
         // МВО, узяте від сусідньої частини, не підходить, якщо в неї немає джерела такої форми
         // («200 т ДП АЗС + 38 т ДП Завора»: «т АЗС» — талони АЗС ГУНП, а не Завора)
-        if (!p.own && p.mv && form && !sources.some((x) => x.mvo === p.mv && form.includes(x.form))) p.mv = "";
+        if (!p.own && p.mv && form && !sources.some((x) => mvEq(x.mvo, p.mv) && form.includes(x.form))) p.mv = "";
         // назва джерела в тексті («7 т», «5 т/н», «10 налив/з») — прямо на це джерело
         // слово «газ» у частині — лише газові джерела; авто «Газ/бенз» без слова «газ» — лише бензинові
         const gasW = /газ|lpg|пропан/i.test(p.low);
         const fuelOk = (x) => (gasW && sources.some(isGasSrc) ? isGasSrc(x) : dual && !gasW ? !isGasSrc(x) : true);
-        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || x.mvo === p.mv) && fuelOk(x)));
+        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || mvEq(x.mvo, p.mv)) && fuelOk(x)));
         if (lsrc) { splitIn.push({ mvo: lsrc.mvo, c: p.c, hint: p.low, text: true, src: lsrc, part: p.part, hn: p.hn }); continue; }
         // давні талони — окрема частина залишку: не прив'язується до джерела, переноситься як написано
-        if (form && form[0] === "талони" && !(p.own && sources.some((x) => x.mvo === p.mv && form.includes(x.form) && sourceFits(x, vehicle)))) {
+        if (form && form[0] === "талони" && !(p.own && sources.some((x) => mvEq(x.mvo, p.mv) && form.includes(x.form) && sourceFits(x, vehicle)))) {
           splitIn.push({ keep: true, c: p.c, text: true, label: p.part, mvo: p.mv, own: p.own, part: p.part, hn: p.hn }); continue;
         }
         if (!p.mv) {
@@ -383,7 +384,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
   }
   // джерело для частини залишку: та ж МВО; далі — вид пального, постачальник і форма зі слів опису
   const pickSrc = (sp) => {
-    const cand = [...list, ...sources.filter((x) => !list.includes(x))].filter((x) => x.mvo === sp.mvo);
+    const cand = [...list, ...sources.filter((x) => !list.includes(x))].filter((x) => mvEq(x.mvo, sp.mvo));
     const score = (x) => (sourceFits(x, vehicle) ? 4 : 0) + (list.includes(x) ? 1 : 0) + (x.id === vehicle.source ? 1 : 0) +
       (sp.hint && x.supplier && supIn(sp.hint, x.supplier) ? 3 : 0) + (sp.hint && (textForms(sp.hint) || []).includes(x.form) ? 3 : 0) +
       (sp.hint && x.fuel && normFuel(sp.hint).includes(normFuel(x.fuel)) ? 2 : 0);
@@ -606,9 +607,9 @@ function applyManualEnd(r, e, list, sources, vehicle, availBy, pickSrc) {
   const endT = {}; const keepT = []; const unknown = [];
   for (const p of parts) {
     const form = textForms(p.low);
-    const lsrc = labelSrc(p.low, list.filter((x) => !p.own || x.mvo === p.mvo));
+    const lsrc = labelSrc(p.low, list.filter((x) => !p.own || mvEq(x.mvo, p.mvo)));
     if (lsrc) { endT[lsrc.id] = (endT[lsrc.id] || 0) + p.c; continue; }
-    if (form && form[0] === "талони" && r.keep.length && !(p.own && sources.some((x) => x.mvo === p.mvo && form.includes(x.form)))) { keepT.push(p.c); continue; }
+    if (form && form[0] === "талони" && r.keep.length && !(p.own && sources.some((x) => mvEq(x.mvo, p.mvo) && form.includes(x.form)))) { keepT.push(p.c); continue; }
     const src = p.mvo ? pickSrc({ mvo: p.mvo, hint: p.low }) : (form ? list.find((x) => form.includes(x.form) && sourceFits(x, vehicle)) : null);
     if (!src || !list.includes(src)) { unknown.push(p.part); continue; }
     endT[src.id] = (endT[src.id] || 0) + p.c;
