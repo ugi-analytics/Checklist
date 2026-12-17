@@ -287,15 +287,22 @@ export function textForms(low) {
   return null;
 }
 
+/** Порівняння слів опису без огляду на «и/і/ї», «е/є», «ґ/г», апостроф і регістр («ивашина» = «Івашина»). */
+export const nmz = (t) => String(t || "").toLowerCase().replace(/[іїиы]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`ʼ]/g, "");
+/** Постачальник у тексті — латиницею чи кирилицею («укрнафта» = UKRNAFTA, «вог» = WOG, «окко» = OKKO, «бвс» = BVS). */
+export function supIn(hint, sup) {
+  const h = nmz(hint).replace(/укрнафт\S*/g, "ukrnafta").replace(/вог/g, "wog").replace(/окко/g, "okko").replace(/бвс/g, "bvs");
+  return h.includes(nmz(sup));
+}
 /** Частини опису залишку: через «+», «;» або кому перед числом («200 т АЗС, 38 т Завора»; «12,5» — число, не розділювач). */
 export function splitParts(text) { return String(text || "").split(/\+|;|,(?=\s+\d)|\n+/).filter((x) => x.trim()); }
 /** Джерело за назвою (міткою) у тексті опису: повне слово або його початок — «т», «та», «тал», «талон» → «талони»;
  *  мітки з «/» чи пробілом («т/н», «налив/з», «ГУНП налив») — лише повністю. */
 export function labelSrc(low, cands) {
-  const words = String(low || "").toLowerCase().split(/[\s,;+]+/).map((w) => w.replace(/^[\d.,]+\/?/, "").replace(/\.+$/, "")).filter((w) => /[а-яґєіїa-z]/.test(w));
+  const words = nmz(low).split(/[\s,;+]+/).map((w) => w.replace(/^[\d.,]+\/?/, "").replace(/\.+$/, "")).filter((w) => /[а-яґєіїa-z]/.test(w));
   let best = null, bs = 0;
   for (const x of cands) {
-    const lab = String(x.label || "").toLowerCase().replace(/\s+/g, " ").trim(); if (!lab) continue;
+    const lab = nmz(String(x.label || "").replace(/\s+/g, " ").trim()); if (!lab) continue;
     for (const w of words) {
       const sc = w === lab ? 10 : !/[\/\s]/.test(lab) && lab.startsWith(w) ? 5 + w.length / lab.length : 0;
       if (sc > bs) { bs = sc; best = x; }
@@ -328,7 +335,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
       const parts = splitParts(e.start_text).map((part) => {
         const m = part.match(/(?:^|[^\d\-А-ЯҐЄІЇа-яґєіїA-Za-z])(\d+(?:[.,]\d+)?)/);   // число, але не «А-95»/«А95»
         const low = part.toLowerCase();
-        const mv = mvos.find((x) => low.includes(x.toLowerCase().split(/\s+/)[0])) || "";
+        const mv = mvos.find((x) => nmz(low).includes(nmz(x).split(/\s+/)[0])) || "";
         // своє прізвище, якого немає серед МВО джерел (напр. «10 н Петрунь»), — частина не бере МВО сусідньої частини
         const alien = !mv && hasAlienName(part);
         return { part: part.trim(), low, c: m ? toC(m[1].replace(",", ".")) : null, hn: !!m, mv, own: false, alien };
@@ -378,7 +385,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
   const pickSrc = (sp) => {
     const cand = [...list, ...sources.filter((x) => !list.includes(x))].filter((x) => x.mvo === sp.mvo);
     const score = (x) => (sourceFits(x, vehicle) ? 4 : 0) + (list.includes(x) ? 1 : 0) + (x.id === vehicle.source ? 1 : 0) +
-      (sp.hint && x.supplier && sp.hint.includes(x.supplier.toLowerCase()) ? 3 : 0) + (sp.hint && (textForms(sp.hint) || []).includes(x.form) ? 3 : 0) +
+      (sp.hint && x.supplier && supIn(sp.hint, x.supplier) ? 3 : 0) + (sp.hint && (textForms(sp.hint) || []).includes(x.form) ? 3 : 0) +
       (sp.hint && x.fuel && normFuel(sp.hint).includes(normFuel(x.fuel)) ? 2 : 0);
     return cand.sort((a, b) => score(b) - score(a))[0];
   };
@@ -584,7 +591,7 @@ function parseBalanceParts(text, sources) {
   const parts = splitParts(text).map((part) => {
     const m = part.match(/(?:^|[^\d\-А-ЯҐЄІЇа-яґєіїA-Za-z])(\d+(?:[.,]\d+)?)/);
     const low = part.toLowerCase();
-    const mvo = mvos.find((x) => low.includes(x.toLowerCase().split(/\s+/)[0])) || "";
+    const mvo = mvos.find((x) => nmz(low).includes(nmz(x).split(/\s+/)[0])) || "";
     return { part: part.trim(), low, c: m ? toC(m[1].replace(",", ".")) : null, mvo, own: false, alien: !mvo && hasAlienName(part) };
   });
   parts.forEach((p) => { p.own = !!p.mvo; });
