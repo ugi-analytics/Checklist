@@ -8,8 +8,8 @@ export const MONTHS_UA = ["січень", "лютий", "березень", "к�
 // Джерело = вид пального + форма видачі + постачальник + МВО. Підрозділ налаштовує їх сам
 // («Автопарк і реквізити»); якщо не налаштовано — чотири стандартні джерела, як було раніше.
 // У стандартних джерелах вид пального, постачальник і МВО беруться з картки авто.
-export const FORMS = ["с/к", "талони", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "з/ф"];
-export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "з/ф": "zf" };
+export const FORMS = ["с/к", "талони", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "Благо", "з/ф"];
+export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "Благо": "azs", "з/ф": "zf" };
 export const LEGACY_SOURCES = [
   { id: "azs_gunp", form: "АЗС ГУНП талони", fuel: "", supplier: "", mvo: "", label: "АЗС ГУНП талони" },
   { id: "talony", form: "талони", fuel: "", supplier: "", mvo: "", label: "Талони" },
@@ -17,7 +17,7 @@ export const LEGACY_SOURCES = [
   { id: "azs_smk", form: "АЗС налив", fuel: "", supplier: "", mvo: "", label: "АЗС налив" },
 ];
 /** Коротка форма для опису залишку. */
-export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "з/ф": "з/ф" };
+export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф" };
 export const SUPPLIERS = ["UKRNAFTA", "OKKO", "WOG", "BVS", "Інше"];
 /** Авто без основного джерела (заправляється з різних): витрата — спершу із залишку, потім із виданого, щоб джерела вичерпувались повністю. */
 export const NO_MAIN = "-";
@@ -47,7 +47,7 @@ export const czActOf = (src) => {
 };
 /** Субвенція / благодійна допомога: окремий акт із назвою джерела. Без явної галочки — BVS або «субвенц…», «благо…». */
 export const autoSubv = (src) => /^bvs$/i.test(String(src.supplier || "").trim()) || /субвенц|благо/i.test(`${src.supplier || ""} ${src.label || ""}`);
-export const isSubv = (src) => src.form === "Субвенція" || (src.subv === undefined || src.subv === null ? autoSubv(src) : !!src.subv);
+export const isSubv = (src) => src.form === "Субвенція" || src.form === "Благо" || (src.subv === undefined || src.subv === null ? autoSubv(src) : !!src.subv);
 const subvGroup = (src) => "sv:" + sourceTitle(src);
 /** Реквізити джерела для конкретного авто (порожні поля стандартних джерел — з картки авто). */
 export function sourceFor(src, v = {}, settings = {}) {
@@ -276,7 +276,8 @@ export function mainSource(v, list) {
 export function textForms(low) {
   low = String(low || "").toLowerCase();
   const tal = /талон|(?:^|[\s\d])т(?:ал)?\.?(?=[\s,;]|$)/.test(low);
-  if (/субв|благо/.test(low)) return ["Субвенція"];
+  if (/благо/.test(low)) return ["Благо", "Субвенція"];
+  if (/субв/.test(low)) return ["Субвенція", "Благо"];
   if (/з\s*\/\s*ф|загальн/.test(low)) return ["з/ф"];
   if (/(?:^|[^а-яґєіїa-z])ова(?![а-яґєіїa-z])/.test(low)) return ["Налив ОВА"];   // окреме слово «ОВА» (не «Коваленко»)
   if (/азс/.test(low)) return tal ? ["АЗС ГУНП талони", "АЗС налив"] : ["АЗС налив", "АЗС ГУНП талони"];   // «т АЗС» — талони АЗС ГУНП
@@ -540,9 +541,12 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
     // правило підрозділу «спершу АЗС і з/ф» (напр. УКР): спочатку все з АЗС (талони АЗС ГУНП, АЗС налив) і загального фонду
     // «Газ/бенз» без розбивки пробігу: спершу газ (залишок і видане), потім бензин
     const gasPrio = dual && gasNormExact === null ? list.filter(isGasSrc) : [];
-    const prio = sources.azsFirst ? list.filter((x) => isAzsZf(x) && sourceFits(x, vehicle) && !gasPrio.includes(x)) : [];
-    const rest = list.filter((x) => (!main || x.id !== main.id) && !prio.includes(x) && !gasPrio.includes(x));
-    const pools = [...(gasPrio.length ? [gasPrio] : []), ...(prio.length ? [prio] : []), ...(main && !prio.includes(main) && !gasPrio.includes(main) ? [[main]] : []),
+    // субвенція і благо — завжди першочергово (після газу в «Газ/бенз»)
+    const svPrio = list.filter((x) => isSubv(x) && sourceFits(x, vehicle) && !gasPrio.includes(x));
+    const prio = sources.azsFirst ? list.filter((x) => isAzsZf(x) && sourceFits(x, vehicle) && !gasPrio.includes(x) && !svPrio.includes(x)) : [];
+    const skip = new Set([...gasPrio, ...svPrio, ...prio]);
+    const rest = list.filter((x) => (!main || x.id !== main.id) && !skip.has(x));
+    const pools = [...(gasPrio.length ? [gasPrio] : []), ...(svPrio.length ? [svPrio] : []), ...(prio.length ? [prio] : []), ...(main && !skip.has(main) ? [[main]] : []),
       rest.filter((x) => sourceFits(x, vehicle)), rest.filter((x) => !sourceFits(x, vehicle))];
     // правило підрозділу («спочатку видане») можна змінити для окремого авто: iss_first = "1" / "0"
     const ov = e.iss_first || vehicle.iss_first;
