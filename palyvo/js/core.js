@@ -303,8 +303,11 @@ export function splitParts(text) { return String(text || "").split(/\+|;|,(?=\s+
 export function labelSrc(low, cands) {
   const words = nmz(low).split(/[\s,;+]+/).map((w) => w.replace(/^[\d.,]+\/?/, "").replace(/\.+$/, "")).filter((w) => /[а-яґєіїa-z]/.test(w));
   let best = null, bs = 0;
+  const phr = " " + nmz(low).replace(/[,;+]/g, " ").replace(/\s+/g, " ").trim() + " ";
   for (const x of cands) {
     const lab = nmz(String(x.label || "").replace(/\s+/g, " ").trim()); if (!lab) continue;
+    // мітка з кількох слів («АЗС ГУНП талони») — якщо фраза є в тексті повністю
+    if (/\s/.test(lab) && phr.includes(" " + lab + " ") && 10 + lab.length / 100 > bs) { bs = 10 + lab.length / 100; best = x; continue; }
     for (const w of words) {
       const sc = w === lab ? 10 : !/[\/\s]/.test(lab) && lab.startsWith(w) ? 5 + w.length / lab.length : 0;
       if (sc > bs) { bs = sc; best = x; }
@@ -360,6 +363,13 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         const fuelOk = (x) => (gasW && sources.some(isGasSrc) ? isGasSrc(x) : dual && !gasW ? !isGasSrc(x) : true);
         const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || mvEq(x.mvo, p.mv)) && fuelOk(x)));
         if (lsrc) { splitIn.push({ mvo: lsrc.mvo, c: p.c, hint: p.low, text: true, src: lsrc, part: p.part, hn: p.hn }); continue; }
+        // постачальник у тексті («200 т ДП АЗС ГУНП») без свого прізвища — джерело цього постачальника (тієї ж форми),
+        // а не МВО сусідньої частини
+        if (!p.own) {
+          const sup = sources.filter((x) => x.active && x.supplier && supIn(p.low, x.supplier) && (!form || form.includes(x.form)) && fuelOk(x))
+            .sort((a, b) => (sourceFits(b, vehicle) - sourceFits(a, vehicle)) || (nmz(b.supplier).length - nmz(a.supplier).length));
+          if (sup.length) { splitIn.push({ mvo: sup[0].mvo, c: p.c, hint: p.low, text: true, src: sup[0], part: p.part, hn: p.hn }); continue; }
+        }
         // давні талони — окрема частина залишку: не прив'язується до джерела, переноситься як написано
         if (form && form[0] === "талони" && !(p.own && sources.some((x) => mvEq(x.mvo, p.mv) && form.includes(x.form) && sourceFits(x, vehicle)))) {
           splitIn.push({ keep: true, c: p.c, text: true, label: p.part, mvo: p.mv, own: p.own, part: p.part, hn: p.hn }); continue;
@@ -368,6 +378,10 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
           const byForm = form && sources.filter((x) => form.includes(x.form))
             .sort((a, b) => (sourceFits(b, vehicle) - sourceFits(a, vehicle)) || (form.indexOf(a.form) - form.indexOf(b.form)) || (list.includes(b) - list.includes(a)))[0];
           if (byForm) { splitIn.push({ mvo: byForm.mvo, c: p.c, hint: p.low, text: true, src: byForm, part: p.part, hn: p.hn }); continue; }
+          // «АЗС» у тексті — джерело, у назві чи постачальнику якого є «АЗС» (напр. мітка «АЗС ГУНП талони» з формою «талони»)
+          const byAzs = /азс/.test(p.low) && sources.filter((x) => x.active && /азс/i.test(`${x.label || ""} ${x.supplier || ""}`) && fuelOk(x))
+            .sort((a, b) => sourceFits(b, vehicle) - sourceFits(a, vehicle))[0];
+          if (byAzs) { splitIn.push({ mvo: byAzs.mvo, c: p.c, hint: p.low, text: true, src: byAzs, part: p.part, hn: p.hn }); continue; }
           textWarn.push(`У описі залишку «${p.part}» не знайдено МВО чи форму (талони, с/к, АЗС) з джерел — ця частина віднесена на основне джерело.`); continue;
         }
         splitIn.push({ mvo: p.mv, c: p.c, hint: p.low, text: true, part: p.part, hn: p.hn });
