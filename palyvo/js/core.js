@@ -273,14 +273,17 @@ export function mainSource(v, list) {
 }
 
 /** Форма джерела зі слів опису: «т», «тал.», «талони» → талони; «АЗС» → АЗС; «с/к», «см/к» → с/к. */
+/** Латинські літери-двійники в українських словах («AЗC», «Зaвора») → кирилиця; суто латинські слова (WOG) — як є. */
+const LAT_CYR = { a: "а", b: "в", c: "с", e: "е", h: "н", i: "і", k: "к", m: "м", o: "о", p: "р", t: "т", x: "х", y: "у" };
+export const fixLat = (t) => String(t || "").replace(/[A-Za-zА-ЯҐЄІЇа-яґєії]+/g, (w) => /[А-ЯҐЄІЇа-яґєії]/.test(w) ? w.replace(/[a-z]/gi, (c) => { const r = LAT_CYR[c.toLowerCase()]; return r ? (c === c.toLowerCase() ? r : r.toUpperCase()) : c; }) : w);
 export function textForms(low) {
-  low = String(low || "").toLowerCase();
+  low = fixLat(low).toLowerCase();
   const tal = /талон|(?:^|[\s\d])т(?:ал)?\.?(?=[\s,;]|$)/.test(low);
   if (/благо/.test(low)) return ["Благо", "Субвенція"];
   if (/субв/.test(low)) return ["Субвенція", "Благо"];
   if (/з\s*\/\s*ф|загальн/.test(low)) return ["з/ф"];
   if (/(?:^|[^а-яґєіїa-z])ова(?![а-яґєіїa-z])/.test(low)) return ["Налив ОВА"];   // окреме слово «ОВА» (не «Коваленко»)
-  if (/азс/.test(low)) return tal ? ["АЗС ГУНП талони", "АЗС налив"] : ["АЗС налив", "АЗС ГУНП талони"];   // «т АЗС» — талони АЗС ГУНП
+  if (/азс|azs|гунп/.test(low)) return tal ? ["АЗС ГУНП талони", "АЗС налив"] : ["АЗС налив", "АЗС ГУНП талони"];   // «т АЗС» — талони АЗС ГУНП
   if (tal) return ["талони", "АЗС ГУНП талони"];
   // «н», «нал.», «налив» — налив (АЗС або ОВА)
   if (/налив|(?:^|[\s\d])н(?:ал)?\.?(?=[\s,;]|$)/.test(low)) return ["АЗС налив", "Налив ОВА"];
@@ -290,7 +293,7 @@ export function textForms(low) {
 
 /** Порівняння слів опису без огляду на «и/і/ї», «е/є», «ґ/г», апостроф і регістр («ивашина» = «Івашина»). */
 export const mvEq = (a, b) => nmz(String(a || "").trim()) === nmz(String(b || "").trim());
-export const nmz = (t) => String(t || "").toLowerCase().replace(/[іїиы]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`ʼ]/g, "");
+export const nmz = (t) => fixLat(t).toLowerCase().replace(/[іїиы]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`ʼ]/g, "");
 /** Постачальник у тексті — латиницею чи кирилицею («укрнафта» = UKRNAFTA, «вог» = WOG, «окко» = OKKO, «бвс» = BVS). */
 export function supIn(hint, sup) {
   const h = nmz(hint).replace(/укрнафт\S*/g, "ukrnafta").replace(/вог/g, "wog").replace(/окко/g, "okko").replace(/бвс/g, "bvs");
@@ -376,7 +379,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         }
         if (!p.mv) {
           const byForm = form && sources.filter((x) => form.includes(x.form))
-            .sort((a, b) => (sourceFits(b, vehicle) - sourceFits(a, vehicle)) || (form.indexOf(a.form) - form.indexOf(b.form)) || (list.includes(b) - list.includes(a)))[0];
+            .sort((a, b) => (!!b.active - !!a.active) || (sourceFits(b, vehicle) - sourceFits(a, vehicle)) || (form.indexOf(a.form) - form.indexOf(b.form)) || (list.includes(b) - list.includes(a)))[0];
           if (byForm) { splitIn.push({ mvo: byForm.mvo, c: p.c, hint: p.low, text: true, src: byForm, part: p.part, hn: p.hn }); continue; }
           // «АЗС» у тексті — джерело, у назві чи постачальнику якого є «АЗС» (напр. мітка «АЗС ГУНП талони» з формою «талони»)
           const byAzs = /азс/.test(p.low) && sources.filter((x) => x.active && /азс/i.test(`${x.label || ""} ${x.supplier || ""}`) && fuelOk(x))
@@ -403,7 +406,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
     const score = (x) => (sourceFits(x, vehicle) ? 4 : 0) + (list.includes(x) ? 1 : 0) + (x.id === vehicle.source ? 1 : 0) +
       (sp.hint && x.supplier && supIn(sp.hint, x.supplier) ? 3 : 0) + (sp.hint && (textForms(sp.hint) || []).includes(x.form) ? 3 : 0) +
       (sp.hint && x.fuel && normFuel(sp.hint).includes(normFuel(x.fuel)) ? 2 : 0);
-    return cand.sort((a, b) => score(b) - score(a))[0];
+    return cand.sort((a, b) => (!!b.active - !!a.active) || score(b) - score(a))[0];
   };
   // джерело залишку на початок, вибране вручну («з якого джерела залишок»)
   const pickedStart = e.start_src ? sources.find((x) => x.id === e.start_src) : null;
