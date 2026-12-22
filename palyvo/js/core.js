@@ -359,7 +359,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         const form = textForms(p.low);
         // МВО, узяте від сусідньої частини, не підходить, якщо в неї немає джерела такої форми
         // («200 т ДП АЗС + 38 т ДП Завора»: «т АЗС» — талони АЗС ГУНП, а не Завора)
-        if (!p.own && p.mv && form && !sources.some((x) => mvEq(x.mvo, p.mv) && form.includes(x.form))) p.mv = "";
+        if (!p.own && p.mv && form && !sources.some((x) => x.active && mvEq(x.mvo, p.mv) && form.includes(x.form))) p.mv = "";
         // назва джерела в тексті («7 т», «5 т/н», «10 налив/з») — прямо на це джерело
         // слово «газ» у частині — лише газові джерела; авто «Газ/бенз» без слова «газ» — лише бензинові
         const gasW = /газ|lpg|пропан/i.test(p.low);
@@ -406,7 +406,7 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
     const score = (x) => (sourceFits(x, vehicle) ? 4 : 0) + (list.includes(x) ? 1 : 0) + (x.id === vehicle.source ? 1 : 0) +
       (sp.hint && x.supplier && supIn(sp.hint, x.supplier) ? 3 : 0) + (sp.hint && (textForms(sp.hint) || []).includes(x.form) ? 3 : 0) +
       (sp.hint && x.fuel && normFuel(sp.hint).includes(normFuel(x.fuel)) ? 2 : 0);
-    return cand.sort((a, b) => (!!b.active - !!a.active) || score(b) - score(a))[0];
+    return cand.sort((a, b) => (score(b) + (b.active ? 2 : 0)) - (score(a) + (a.active ? 2 : 0)))[0];
   };
   // джерело залишку на початок, вибране вручну («з якого джерела залишок»)
   const pickedStart = e.start_src ? sources.find((x) => x.id === e.start_src) : null;
