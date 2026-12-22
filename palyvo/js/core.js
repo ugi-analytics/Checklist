@@ -786,7 +786,7 @@ export function monthVehicles(vehicles, month, sources = LEGACY_SOURCES) {
   const snap = (month && month.snapshot) || {};
   const byId = Object.fromEntries(vehicles.map((v) => [v.id, v]));
   const out = [], seen = new Set();
-  // неактивне чи видалене з автопарку авто лишається в місяці, лише якщо цього місяця по ньому щось внесли
+  // неактивне авто лишається в місяці, лише якщо цього місяця по ньому щось внесли
   // (кінцевий пробіг, видане, ручна витрата, передача); сам лише перенесений залишок на початок — не рахується
   const own = (e) => !!e && (!isBlank(e.odo_end) || Object.values(e.iss || {}).some((x) => Number(x) > 0)
     || !isBlank(e.consumed_manual) || (Number(e.xfer) || 0) !== 0);
@@ -795,21 +795,19 @@ export function monthVehicles(vehicles, month, sources = LEGACY_SOURCES) {
     if (v.active || hasData) { out.push(v); seen.add(v.id); }
   }
   const norm = (v) => vehName(v).toLowerCase().replace(/\s+/g, " ").trim();
+  // номер авто: остання група з 4+ цифр у назві/номері («Рено Експрес 2087», «АА 2087 ВК»)
+  const num = (v) => { const m = vehName(v).match(/\d{4,}/g); return m ? m[m.length - 1] : ""; };
   for (const [vid, e] of Object.entries(entries)) {
     if (!seen.has(vid) && !(vid in byId) && vid in snap) {
       const v = normalizeVehicle(snap[vid]);
-      if (calcRow(v, e, sources).empty) continue;
-      const twin0 = vehicles.find((x) => norm(x) && norm(x) === norm(v));
-      if (!twin0 && !own(e)) continue;       // видалене авто лише з перенесеним залишком — не показуємо
-      // авто видалили з довідника й створили знову (та сама назва/номер) — не дублюємо картку:
+      // авто видалили з довідника й створили знову (та сама назва чи номер) — не дублюємо картку:
       // дані місяця переходять до нового запису, якщо в нього ще нічого не внесено
-      const twin = vehicles.find((x) => norm(x) && norm(x) === norm(v));
-      if (twin) {
-        if (!(twin.id in entries) || calcRow(twin, entries[twin.id], sources).empty) entries[twin.id] = e;
-        if (!seen.has(twin.id)) { out.push(twin); seen.add(twin.id); }
-        continue;
-      }
-      out.push(v);
+      let twin = vehicles.find((x) => norm(x) && norm(x) === norm(v));
+      if (!twin && num(v)) { const c = vehicles.filter((x) => num(x) === num(v)); if (c.length === 1) twin = c[0]; }
+      // видалене з довідника авто без пари в автопарку не показуємо (щоб лишити дані місяця — зніміть «активне», а не видаляйте)
+      if (!twin || calcRow(v, e, sources).empty) continue;
+      if (!(twin.id in entries) || calcRow(twin, entries[twin.id], sources).empty) entries[twin.id] = e;
+      if (!seen.has(twin.id)) { out.push(twin); seen.add(twin.id); }
     }
   }
   return out;
