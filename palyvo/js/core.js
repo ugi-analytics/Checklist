@@ -8,8 +8,8 @@ export const MONTHS_UA = ["січень", "лютий", "березень", "к�
 // Джерело = вид пального + форма видачі + постачальник + МВО. Підрозділ налаштовує їх сам
 // («Автопарк і реквізити»); якщо не налаштовано — чотири стандартні джерела, як було раніше.
 // У стандартних джерелах вид пального, постачальник і МВО беруться з картки авто.
-export const FORMS = ["с/к", "талони", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "Благо", "з/ф"];
-export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "Благо": "azs", "з/ф": "zf" };
+export const FORMS = ["с/к", "талони", "т/н", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "Благо", "з/ф"];
+export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "т/н": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "Благо": "azs", "з/ф": "zf" };
 export const LEGACY_SOURCES = [
   { id: "azs_gunp", form: "АЗС ГУНП талони", fuel: "", supplier: "", mvo: "", label: "АЗС ГУНП талони" },
   { id: "talony", form: "талони", fuel: "", supplier: "", mvo: "", label: "Талони" },
@@ -17,7 +17,7 @@ export const LEGACY_SOURCES = [
   { id: "azs_smk", form: "АЗС налив", fuel: "", supplier: "", mvo: "", label: "АЗС налив" },
 ];
 /** Коротка форма для опису залишку. */
-export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф" };
+export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "т/н": "т/н", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф" };
 export const SUPPLIERS = ["UKRNAFTA", "OKKO", "WOG", "BVS", "Інше"];
 /** Авто без основного джерела (заправляється з різних): витрата — спершу із залишку, потім із виданого, щоб джерела вичерпувались повністю. */
 export const NO_MAIN = "-";
@@ -38,7 +38,10 @@ export function sourceTitle(src) {
 }
 /** Режим ЦЗ (лише для кабінету з profile = "cz"): чотири види актів, у кожному — окремо за МВО. */
 export const CZ_ACTS = { ts: "С/к, талони", nal: "Налив", nalz: "Налив/з (загальний фонд)", ova: "ОВА" };
+/** «т/н» (талони налив) — окрема форма: за формою або за назвою джерела «т/н». */
+export const isTN = (src) => !!src && (src.form === "т/н" || /^\s*т\s*\/\s*н\.?\s*$/i.test(String(src.label || "")));
 export const czActOf = (src) => {
+  if (isTN(src)) return "ts";      // талони налив — в акт загального фонду (с/к, талони), окремим рядком
   if (src.cz_act && CZ_ACTS[src.cz_act]) return src.cz_act;
   if (src.form === "Налив ОВА" || /ова/i.test(`${src.label || ""} ${src.supplier || ""}`)) return "ova";
   if (/налив\s*\/\s*з|н\/з|загальн/i.test(`${src.label || ""} ${src.supplier || ""}`)) return "nalz";
@@ -53,7 +56,7 @@ const subvGroup = (src) => "sv:" + sourceTitle(src);
 export function sourceFor(src, v = {}, settings = {}) {
   const custom = Array.isArray(settings.sources) && settings.sources.length;   // свої джерела: МВО — лише з джерела
   return { fuel: src.fuel || v.fuel || "", supplier: src.supplier || "",
-    mvo: src.mvo || (custom ? "" : v.mvo_text || settings.compiler) || "", form: src.form || "", group: settings.profile === "cz" ? "cz:" + czActOf(src) : custom && isSubv(src) ? subvGroup(src) : FORM_GROUP[src.form] || "tsmk" };
+    mvo: src.mvo || (custom ? "" : v.mvo_text || settings.compiler) || "", form: isTN(src) ? "т/н" : src.form || "", group: settings.profile === "cz" ? "cz:" + czActOf(src) : custom && isSubv(src) ? subvGroup(src) : FORM_GROUP[src.form] || "tsmk" };
 }
 /** Підпис джерела для «Вид пального на залишку»: «А-95 с/к UKRNAFTA Мосійченко». */
 export function sourceLabelFor(src, v = {}, settings = {}) {
