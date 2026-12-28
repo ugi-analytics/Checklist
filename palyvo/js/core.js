@@ -8,8 +8,8 @@ export const MONTHS_UA = ["січень", "лютий", "березень", "к�
 // Джерело = вид пального + форма видачі + постачальник + МВО. Підрозділ налаштовує їх сам
 // («Автопарк і реквізити»); якщо не налаштовано — чотири стандартні джерела, як було раніше.
 // У стандартних джерелах вид пального, постачальник і МВО беруться з картки авто.
-export const FORMS = ["с/к", "талони", "т/н", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "Благо", "з/ф"];
-export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "т/н": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "Благо": "azs", "з/ф": "zf" };
+export const FORMS = ["с/к", "талони", "т/н", "АЗС ГУНП талони", "АЗС налив", "Налив ОВА", "Субвенція", "Благо", "з/ф", "м/б талони", "м/б налив"];
+export const FORM_GROUP = { "с/к": "tsmk", "талони": "tsmk", "т/н": "tsmk", "АЗС ГУНП талони": "azs", "АЗС налив": "azs", "Налив ОВА": "ova", "Субвенція": "azs", "Благо": "azs", "з/ф": "zf", "м/б талони": "mb", "м/б налив": "mb" };
 export const LEGACY_SOURCES = [
   { id: "azs_gunp", form: "АЗС ГУНП талони", fuel: "", supplier: "", mvo: "", label: "АЗС ГУНП талони" },
   { id: "talony", form: "талони", fuel: "", supplier: "", mvo: "", label: "Талони" },
@@ -17,7 +17,7 @@ export const LEGACY_SOURCES = [
   { id: "azs_smk", form: "АЗС налив", fuel: "", supplier: "", mvo: "", label: "АЗС налив" },
 ];
 /** Коротка форма для опису залишку. */
-export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "т/н": "т/н", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф" };
+export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "т/н": "т/н", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф", "м/б талони": "м/б т", "м/б налив": "м/б н" };
 export const SUPPLIERS = ["UKRNAFTA", "OKKO", "WOG", "BVS", "Інше"];
 /** Авто без основного джерела (заправляється з різних): витрата — спершу із залишку, потім із виданого, щоб джерела вичерпувались повністю. */
 export const NO_MAIN = "-";
@@ -29,6 +29,7 @@ export const ACT_GROUPS = {
   azs: { title: "АЗС", file: "АЗС" },
   ova: { title: "Налив ОВА", file: "Налив_ОВА" },
   zf: { title: "З/ф (загальний фонд)", file: "Загальний_фонд" },
+  mb: { title: "М/б (місцевий бюджет)", file: "Місцевий_бюджет" },
 };
 
 /** Назва джерела для шапки таблиці (без даних авто). */
@@ -37,10 +38,13 @@ export function sourceTitle(src) {
   return [src.fuel, src.form, src.supplier, src.mvo].map((x) => String(x || "").trim()).filter(Boolean).join(" ") || "Джерело";
 }
 /** Режим ЦЗ (лише для кабінету з profile = "cz"): чотири види актів, у кожному — окремо за МВО. */
-export const CZ_ACTS = { ts: "С/к, талони", nal: "Налив", nalz: "Налив/з (загальний фонд)", ova: "ОВА" };
+export const CZ_ACTS = { ts: "С/к, талони", nal: "Налив", nalz: "Налив/з (загальний фонд)", ova: "ОВА", mb: "М/б (місцевий бюджет)" };
 /** «т/н» (талони налив) — окрема форма: за формою або за назвою джерела «т/н». */
 export const isTN = (src) => !!src && (src.form === "т/н" || /^\s*т\s*\/\s*н\.?\s*$/i.test(String(src.label || "")));
+/** «м/б талони», «м/б налив» — місцевий бюджет: усі такі джерела — одним окремим актом. */
+export const isMB = (src) => !!src && (/^м\/б/.test(src.form || "") || /(?:^|[^а-яґєіїa-z])м\s*\/\s*б|місцев/i.test(`${src.label || ""} ${src.supplier || ""}`));
 export const czActOf = (src) => {
+  if (isMB(src)) return "mb";
   if (isTN(src)) return "ts";      // талони налив — в акт загального фонду (с/к, талони), окремим рядком
   if (src.cz_act && CZ_ACTS[src.cz_act]) return src.cz_act;
   if (src.form === "Налив ОВА" || /ова/i.test(`${src.label || ""} ${src.supplier || ""}`)) return "ova";
@@ -56,7 +60,7 @@ const subvGroup = (src) => "sv:" + sourceTitle(src);
 export function sourceFor(src, v = {}, settings = {}) {
   const custom = Array.isArray(settings.sources) && settings.sources.length;   // свої джерела: МВО — лише з джерела
   return { fuel: src.fuel || v.fuel || "", supplier: src.supplier || "",
-    mvo: src.mvo || (custom ? "" : v.mvo_text || settings.compiler) || "", form: isTN(src) ? "т/н" : src.form || "", group: settings.profile === "cz" ? "cz:" + czActOf(src) : custom && isSubv(src) ? subvGroup(src) : FORM_GROUP[src.form] || "tsmk" };
+    mvo: src.mvo || (custom ? "" : v.mvo_text || settings.compiler) || "", form: isTN(src) ? "т/н" : src.form || "", group: settings.profile === "cz" ? "cz:" + czActOf(src) : isMB(src) ? "mb" : custom && isSubv(src) ? subvGroup(src) : FORM_GROUP[src.form] || "tsmk" };
 }
 /** Підпис джерела для «Вид пального на залишку»: «А-95 с/к UKRNAFTA Мосійченко». */
 export function sourceLabelFor(src, v = {}, settings = {}) {
@@ -284,6 +288,7 @@ export function textForms(low) {
   const tal = /талон|(?:^|[\s\d])т(?:ал)?\.?(?=[\s,;]|$)/.test(low);
   if (/благо/.test(low)) return ["Благо", "Субвенція"];
   if (/субв/.test(low)) return ["Субвенція", "Благо"];
+  if (/(?:^|[^а-яґєіїa-z])м\s*\/\s*б|місцев/.test(low)) return /налив|(?:^|[\s\d])н(?:ал)?\.?(?=[\s,;]|$)/.test(low) && !tal ? ["м/б налив", "м/б талони"] : ["м/б талони", "м/б налив"];
   if (/з\s*\/\s*ф|загальн/.test(low)) return ["з/ф"];
   if (/(?:^|[^а-яґєіїa-z])ова(?![а-яґєіїa-z])/.test(low)) return ["Налив ОВА"];   // окреме слово «ОВА» (не «Коваленко»)
   if (/азс|azs|гунп/.test(low)) return tal ? ["АЗС ГУНП талони", "АЗС налив"] : ["АЗС налив", "АЗС ГУНП талони"];   // «т АЗС» — талони АЗС ГУНП
@@ -367,7 +372,9 @@ export function calcRow(vehicle, entry, sources = LEGACY_SOURCES) {
         // слово «газ» у частині — лише газові джерела; авто «Газ/бенз» без слова «газ» — лише бензинові
         const gasW = /газ|lpg|пропан/i.test(p.low);
         const fuelOk = (x) => (gasW && sources.some(isGasSrc) ? isGasSrc(x) : dual && !gasW ? !isGasSrc(x) : true);
-        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || mvEq(x.mvo, p.mv)) && fuelOk(x)));
+        // «м/б …» у частині — лише джерела місцевого бюджету (щоб «м/б т» не пішло на мітку «т»/«талони»)
+        const mbOk = (x) => !(form && /^м\/б/.test(form[0])) || isMB(x);
+        const lsrc = labelSrc(p.low, sources.filter((x) => x.active && (!p.own || mvEq(x.mvo, p.mv)) && fuelOk(x) && mbOk(x)));
         if (lsrc) { splitIn.push({ mvo: lsrc.mvo, c: p.c, hint: p.low, text: true, src: lsrc, part: p.part, hn: p.hn }); continue; }
         // постачальник у тексті («200 т ДП АЗС ГУНП») без свого прізвища — джерело цього постачальника (тієї ж форми),
         // а не МВО сусідньої частини
@@ -634,7 +641,7 @@ function applyManualEnd(r, e, list, sources, vehicle, availBy, pickSrc) {
   const endT = {}; const keepT = []; const unknown = [];
   for (const p of parts) {
     const form = textForms(p.low);
-    const lsrc = labelSrc(p.low, list.filter((x) => !p.own || mvEq(x.mvo, p.mvo)));
+    const lsrc = labelSrc(p.low, list.filter((x) => (!p.own || mvEq(x.mvo, p.mvo)) && (!(form && /^м\/б/.test(form[0])) || isMB(x))));
     if (lsrc) { endT[lsrc.id] = (endT[lsrc.id] || 0) + p.c; continue; }
     if (form && form[0] === "талони" && r.keep.length && !(p.own && sources.some((x) => mvEq(x.mvo, p.mvo) && form.includes(x.form)))) { keepT.push(p.c); continue; }
     const src = p.mvo ? pickSrc({ mvo: p.mvo, hint: p.low }) : (form ? list.find((x) => form.includes(x.form) && sourceFits(x, vehicle)) : null);
@@ -970,7 +977,7 @@ function legacyActSplit(r) {
   const out = { tsmk: 0, azs: 0 };
   if (r.consC <= 0) return out;
   const by = { tsmk: 0, azs: 0 };
-  for (const s of r.sources) by[FORM_GROUP[s.form] || "tsmk"] += r.issued[s.id] || 0;
+  for (const s of r.sources) { const g = FORM_GROUP[s.form] || "tsmk"; if (g in by) by[g] += r.issued[s.id] || 0; }
   const tot = by.tsmk + by.azs;
   if (tot <= 0) { const main = r.sources.find((s) => s.id === r.mainId); out[(main && FORM_GROUP[main.form]) || "tsmk"] = r.consC; return out; }
   // цілими літрами, якщо витрата ціла
@@ -991,7 +998,7 @@ export function actList(rows, settings = {}) {
     ...[...sv.entries()].map(([g, t]) => [g, `Субвенція: ${t}`, "Субвенція_" + t.replace(/[^\p{L}\d]+/gu, "_")])];
   for (const [g, title, file] of groups) {
     const lines = actGroups(rows, g, settings);
-    if ((g.startsWith("sv:") || g.startsWith("cz:") || g === "zf") && !lines.length) continue;
+    if ((g.startsWith("sv:") || g.startsWith("cz:") || g === "zf" || g === "mb") && !lines.length) continue;
     const mvos = [...new Set(lines.map((l) => String(l.mvo || "").trim()))];
     if (mvos.length <= 1) { out.push({ group: g, mvo: mvos[0] || null, mvos: mvos.filter(Boolean), lines, title, file, subv: g.startsWith("sv:") }); continue; }
     for (const mv of mvos) out.push({ group: g, mvo: mv, mvos: [mv].filter(Boolean), lines: lines.filter((l) => String(l.mvo || "").trim() === mv),
