@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261223a";
-import * as U from "./ui.js?v=20261223a";
-import { litresWords } from "./words.js?v=20261223a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261223a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261223a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261223a";
-import * as ST from "./stock.js?v=20261223a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261223a";
-import * as X from "./crypto.js?v=20261223a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261223a";
-import { buildXlsx } from "./xlsx.js?v=20261223a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261223a";
+import * as C from "./core.js?v=20261228a";
+import * as U from "./ui.js?v=20261228a";
+import { litresWords } from "./words.js?v=20261228a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261228a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261228a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261228a";
+import * as ST from "./stock.js?v=20261228a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261228a";
+import * as X from "./crypto.js?v=20261228a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261228a";
+import { buildXlsx } from "./xlsx.js?v=20261228a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261228a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -2335,7 +2335,9 @@ async function pageAdmin(sub, q) {
     const sum = (k) => rowsSum.reduce((a, r) => a + (r.t ? r.t[k] : 0), 0);
     body = `<div class="panel"><div class="row" style="margin-bottom:12px">${monthPicker(ym, "#/admin/summary")}<button class="btn sm js-sumdoc">📥 Зведення у Word</button>
         <button class="btn sm sky js-fleetxl" data-kind="end" title="Показники на початок і на кінець місяця — для модуля «Пробіг і пальне автопарку» в хабі">📊 Excel для модуля пробігу · на ${dmy(firstOf(nextYm(ym)))}</button>
-        <button class="btn sm js-fleetxl" data-kind="start" title="Лише показники на початок місяця — коли файлу за попередній місяць ще немає">Зріз на початок · ${dmy(firstOf(ym))}</button></div>
+        <button class="btn sm js-fleetxl" data-kind="start" title="Лише показники на початок місяця — коли файлу за попередній місяць ще немає">Зріз на початок · ${dmy(firstOf(ym))}</button>
+        ${pogRows.length ? `<button class="btn sm js-pogdoc" title="ПОГ і окремі кабінети — окремим файлом Word: хто, у якому підрозділі, заповнення, видано, витрачено, залишок">👮 ПОГ у Word</button>
+        <button class="btn sm sky js-fleetxl" data-kind="end" data-pog="1" title="Лише авто ПОГ і окремих кабінетів — окремим файлом Excel для модуля «Пробіг і пальне автопарку»">👮 ПОГ в Excel · на ${dmy(firstOf(nextYm(ym)))}</button>` : ""}</div>
       <h2>Зведення по області за ${C.monthTitle(ym)}</h2>
       <p class="muted">Повністю заповнили: <b>${rowsSum.filter((r) => r.n && r.done === r.n).length}</b> з ${rowsSum.length} підрозділів${pogRows.length ? ` · ПОГ: <b>${pogRows.filter((r) => !r.u.solo).length}</b>${pogRows.some((r) => r.u.solo) ? `, окремих кабінетів: <b>${pogRows.filter((r) => r.u.solo).length}</b>` : ""} (їхні авто враховано у своїх підрозділах)` : ""} ·
         видано <b>${C.fmtC(sum("issuedC"))} л</b> · витрачено <b>${C.fmtC(sum("consC"))} л</b> · залишок у баках <b>${C.fmtC(sum("endC"))} л</b></p>
@@ -2574,12 +2576,15 @@ async function pageAdmin(sub, q) {
   }));
   $app.querySelectorAll(".js-fleetxl").forEach((b) => b.addEventListener("click", () => {
     const { ym, all } = state.lastSummary;
-    const items = all.filter((r) => r.exp).map((r) => r.exp);
-    const skipped = all.filter((r) => !r.exp).map((r) => r.u.name);
+    const pog = b.dataset.pog === "1";
+    const src = pog ? all.filter((r) => r.u.kind === "pog") : all;
+    // окремий файл ПОГ: у графі підрозділу — «Підрозділ · ПОГ Прізвище», щоб було видно, чий це автомобіль
+    const items = src.filter((r) => r.exp).map((r) => (pog ? { ...r.exp, unit: `${r.parentName || "—"} · ${r.u.solo ? "" : "ПОГ "}${r.u.name}` } : r.exp));
+    const skipped = src.filter((r) => !r.exp).map((r) => r.u.name);
     const { rows, date, stats } = buildFleetRows(items, ym, b.dataset.kind);
-    downloadBytes(buildXlsx(rows, { sheet: "Портал_МВО", headerRows: 2, widths: FLEET_WIDTHS }), `Пробіг_МВО_на_${dmy(date)}.xlsx`,
+    downloadBytes(buildXlsx(rows, { sheet: pog ? "ПОГ" : "Портал_МВО", headerRows: 2, widths: FLEET_WIDTHS }), `${pog ? "Пробіг_ПОГ" : "Пробіг_МВО"}_на_${dmy(date)}.xlsx`,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    store.log("fleet_xlsx", `${b.dataset.kind} ${ym}: ${stats.cars} авто`);
+    store.log("fleet_xlsx", `${pog ? "pog " : ""}${b.dataset.kind} ${ym}: ${stats.cars} авто`);
     if (skipped.length) { flash("info", `У файл не потрапили підрозділи без ключа шифрування: ${skipped.join(", ")}.`); render(); }
   }));
   const sumTbl = $app.querySelector(".js-sumtbl");
@@ -2608,6 +2613,22 @@ async function pageAdmin(sub, q) {
       new D.Paragraph({ children: [new D.TextRun({ text: `Зведення про видане та витрачене пальне по підрозділах за ${C.monthTitle(ym)}`, bold: true, font: "Times New Roman", size: 26 })], spacing: { after: 200 } }),
       new D.Table({ rows: rowsDoc, width: { size: 100, type: D.WidthType.PERCENTAGE } })] }] });
     await download(doc, `Зведення_пального_${ym}.docx`);
+  });
+  $app.querySelector(".js-pogdoc")?.addEventListener("click", async () => {
+    const D = window.docx; const { ym, all } = state.lastSummary;
+    const pogs = all.filter((r) => r.u.kind === "pog")
+      .sort((a, b) => String(a.parentName || "").localeCompare(String(b.parentName || ""), "uk") || String(a.u.name).localeCompare(String(b.u.name), "uk"));
+    const cellP = (t, bold = false) => new D.TableCell({ children: [new D.Paragraph({ children: [new D.TextRun({ text: String(t), bold, font: "Times New Roman", size: 22 })] })] });
+    const tot = (k) => pogs.reduce((a, r) => a + (r.t ? r.t[k] : 0), 0);
+    const rowsDoc = [new D.TableRow({ tableHeader: true, children: ["№", "ПОГ / кабінет", "Підрозділ", "Авто", "Заповнено", "Видано, л", "Витрачено, л", "Залишок, л"].map((h) => cellP(h, true)) }),
+      ...pogs.map((r, i) => new D.TableRow({ children: [i + 1, (r.u.solo ? "" : "ПОГ ") + r.u.name, r.parentName || "—", r.n, `${r.done}/${r.n}`,
+        r.t ? C.fmtC(r.t.issuedC) : "0", r.t ? C.fmtC(r.t.consC) : "0", r.t ? C.fmtC(r.t.endC) : "0"].map((x) => cellP(x)) })),
+      new D.TableRow({ children: ["", "Разом", "", pogs.reduce((a, r) => a + r.n, 0), `${pogs.reduce((a, r) => a + r.done, 0)}/${pogs.reduce((a, r) => a + r.n, 0)}`,
+        C.fmtC(tot("issuedC")), C.fmtC(tot("consC")), C.fmtC(tot("endC"))].map((x) => cellP(x, true)) })];
+    const doc = new D.Document({ sections: [{ children: [
+      new D.Paragraph({ children: [new D.TextRun({ text: `Зведення про видане та витрачене пальне ПОГ за ${C.monthTitle(ym)}`, bold: true, font: "Times New Roman", size: 26 })], spacing: { after: 200 } }),
+      new D.Table({ rows: rowsDoc, width: { size: 100, type: D.WidthType.PERCENTAGE } })] }] });
+    await download(doc, `Зведення_ПОГ_${ym}.docx`);
   });
 }
 
@@ -2721,8 +2742,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261223a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261223a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261228a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261228a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
