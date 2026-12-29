@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261228b";
-import * as U from "./ui.js?v=20261228b";
-import { litresWords } from "./words.js?v=20261228b";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261228b";
-import { buildCzRegister, czForm } from "./cz.js?v=20261228b";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261228b";
-import * as ST from "./stock.js?v=20261228b";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261228b";
-import * as X from "./crypto.js?v=20261228b";
-import { qrSvg } from "../vendor/qrcode.js?v=20261228b";
-import { buildXlsx } from "./xlsx.js?v=20261228b";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261228b";
+import * as C from "./core.js?v=20261229a";
+import * as U from "./ui.js?v=20261229a";
+import { litresWords } from "./words.js?v=20261229a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261229a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261229a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261229a";
+import * as ST from "./stock.js?v=20261229a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261229a";
+import * as X from "./crypto.js?v=20261229a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261229a";
+import { buildXlsx } from "./xlsx.js?v=20261229a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261229a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -1604,6 +1604,9 @@ async function pageStock(q) {
     if (ro) return `<tr><td>${esc(l.doc)}${l.carried ? ` <span class="pill mut">з ${prevTitle}</span>` : ""}</td><td>${esc(ST.formWord(l.form))}</td><td class="num">${z(l.startC)}</td><td class="num">${z(l.recvC)}</td>
       <td class="num">${z(l.issC)}</td><td class="num"><b>${z(l.endC)}</b></td><td>${l.reserve ? `в наливі / резерв${l.note ? ": " + esc(l.note) : ""}` : ""}</td>${res.mvoCol ? "" : `<td>${esc(l.nominal)}</td>`}<td></td></tr>`;
     return `<tr data-id="${l.id}"><td><input data-f="doc" value="${esc(l.doc)}" placeholder="в.н. № від дд.мм.рррр, або від кого" style="min-width:230px">
+        <div style="margin-top:4px"><input data-f="supplier" list="stksup" value="${esc(l.supplier)}" class="${C.supplierNorm(l.supplier) === null ? "need" : ""}"
+          placeholder="постачальник — за потреби" title="Постачальник (UKRNAFTA, WOG, OKKO, BVS…). Заповнюється за потреби, не обов'язково: потрапляє в назву рядка Додатку 2" style="min-width:230px;font-size:.8rem;padding:3px 8px">
+          <div class="muted js-supn" style="font-size:.7rem">${C.supplierNorm(l.supplier) === null ? "⚠️ невідомий постачальник — оберіть зі списку" : "за потреби, не обов'язково"}</div></div>
         ${l.carried ? `<div class="muted" style="font-size:.75rem">↪️ залишок з ${prevTitle}</div>` : ""}${mvOpts(l)}</td>
       <td><select data-f="form" class="${l.form ? "" : "need"}" title="Що одержано за накладною — від цього залежать графи 5–6 і колонки «талони (с/к)» / «літри»">
         <option value="" ${l.form ? "" : "selected"}>— оберіть —</option>${ST.LINE_FORMS.filter(([v]) => v === l.form || ["талони", "с/к", "АЗС налив", "Субвенція", "Благо"].includes(v) || SRCS.some((x) => x.form === v))
@@ -1637,7 +1640,7 @@ async function pageStock(q) {
       : !stock.lines.length ? `<div class="flash info" style="margin:0">📝 Перший місяць: один раз внесіть накладні, з яких ще є залишок (резерви, «в наливі»), — далі вони переноситимуться самі. Потім додайте накладні, одержані цього місяця.</div>`
         : `<div class="flash ok" style="margin:0">💾 Зміни зберігаються автоматично.</div>`;
   shell(`<div class="row" style="justify-content:space-between;margin-top:14px">${monthPicker(ym, "#/stock")}<div style="flex:1;min-width:280px">${intro}</div></div>
-    <div class="panel"><h2>📦 Одержане і видане пальне за ${C.monthTitle(ym)}</h2>
+    <datalist id="stksup">${C.SUPPLIERS.filter((x) => x !== "Інше").map((x) => `<option value="${x}">`).join("")}</datalist><div class="panel"><h2>📦 Одержане і видане пальне за ${C.monthTitle(ym)}</h2>
       <p class="muted">Вносьте лише накладні: № і дату (або від кого отримано) та скільки одержано. «Видано» береться з «Введення даних» і розписується на накладні того ж джерела —
         спершу робочі (від старішої), потім позначені «в наливі / резерв». Залишки переходять на наступний місяць разом із номерами накладних.</p>
       <div class="row js-kpi" style="gap:10px;align-items:stretch">${kpiHtml()}</div><div class="js-msgs">${msgsHtml()}</div>
@@ -1676,12 +1679,19 @@ async function pageStock(q) {
     $b.querySelectorAll("tr[data-id]").forEach((tr) => {
       const l = stock.lines.find((x) => x.id === tr.dataset.id);
       tr.querySelectorAll("[data-f]").forEach((i) => {
-        const on = () => {
+        const on = (e) => {
           const f = i.dataset.f;
           l[f] = i.type === "checkbox" ? i.checked : f === "start" || f === "recv" ? (Number(String(i.value).replace(",", ".")) || 0)
             : f === "iss_m" ? (String(i.value).trim() === "" ? 0 : Number(String(i.value).replace(",", ".")) || 0) : i.value;
           if (f === "reserve") tr.querySelector("[data-f=note]").style.display = i.checked ? "" : "none";
           if (f === "form") i.classList.toggle("need", !i.value);
+          if (f === "supplier") {
+            // «укрнафта» → UKRNAFTA, «вог» → WOG…; невідомий — підсвічуємо, але не забороняємо
+            const n = C.supplierNorm(i.value);
+            if (n && n !== i.value.trim() && (e.type === "change")) { i.value = n; l.supplier = n; }
+            i.classList.toggle("need", n === null);
+            const h = tr.querySelector(".js-supn"); if (h) h.textContent = n === null ? "⚠️ невідомий постачальник — оберіть зі списку" : "за потреби, не обов'язково";
+          }
           if (f === "reserve" && i.checked && !l.note) { l.note = "в наливі"; tr.querySelector("[data-f=note]").value = l.note; }
           refresh(); schedule();
         };
@@ -2742,8 +2752,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261228b")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261228b")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261229a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261229a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;

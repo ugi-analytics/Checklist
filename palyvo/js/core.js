@@ -19,6 +19,16 @@ export const LEGACY_SOURCES = [
 /** Коротка форма для опису залишку. */
 export const FORM_SHORT = { "с/к": "с/к", "талони": "т", "т/н": "т/н", "АЗС ГУНП талони": "АЗС т", "АЗС налив": "АЗС", "Налив ОВА": "ОВА", "Субвенція": "субв.", "Благо": "благо", "з/ф": "з/ф", "м/б талони": "м/б т", "м/б налив": "м/б н" };
 export const SUPPLIERS = ["UKRNAFTA", "OKKO", "WOG", "BVS", "Інше"];
+/** Постачальник, як його пишуть («укрнафта», «вог», «окко», «бвс»…) → назва з довідника; невідомий — null; порожньо — "". */
+export function supplierNorm(t) {
+  const x = fixLat(String(t || "")).trim(); if (!x) return "";
+  const k = x.toLowerCase().replace(/[^a-zа-яґєії]/g, "");
+  if (/^(ukrnaft|укрнафт|унафт|ун$)/.test(k)) return "UKRNAFTA";
+  if (/^(okko|окко|око$)/.test(k)) return "OKKO";
+  if (/^(wog|вог|vog)/.test(k)) return "WOG";
+  if (/^(bvs|бвс|бвс)/.test(k)) return "BVS";
+  const hit = SUPPLIERS.find((s) => s.toLowerCase() === x.toLowerCase()); return hit || null;
+}
 /** Авто без основного джерела (заправляється з різних): витрата — спершу із залишку, потім із виданого, щоб джерела вичерпувались повністю. */
 export const NO_MAIN = "-";
 /** Видача до цієї кількості (10 л) списується першочергово. */
