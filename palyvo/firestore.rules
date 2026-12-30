@@ -24,6 +24,9 @@ service cloud.firestore {
     // керівництво ПОГ: лише перегляд кабінетів ПОГ (units з kind == 'pog')
     function isPogSup() { return isActive() && me().role == 'pogsup'; }
     function isPogUnit(unitId) { return get(/databases/$(database)/documents/units/$(unitId)).data.get('kind', '') == 'pog'; }
+    // керівництво Полтавського району: лише перегляд підрозділів із позначкою dist == 'poltava'
+    function isDistSup() { return isActive() && me().role == 'distsup'; }
+    function isDistUnit(unitId) { return get(/databases/$(database)/documents/units/$(unitId)).data.get('dist', '') == 'poltava'; }
     function isDisp() { return isActive() && me().role == 'dispatcher'; }
     // перше налаштування: адміністратор (з підтвердженим e-mail) створюється разом із позначкою meta/setup в одній транзакції
     function bootstrapping() {
@@ -63,6 +66,18 @@ service cloud.firestore {
     match /meta/pogsup_priv {
       allow read: if isPogSup();
       allow create: if isPogSup() || isAdmin();
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+    match /meta/distsup_pub {
+      allow read: if isActive();
+      allow create: if isDistSup() || isAdmin();
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+    match /meta/distsup_priv {
+      allow read: if isDistSup();
+      allow create: if isDistSup() || isAdmin();
       allow delete: if isAdmin();
       allow update: if false;
     }
@@ -137,7 +152,8 @@ service cloud.firestore {
     }
 
     match /units/{unitId} {
-      allow read: if isAdmin() || inUnit(unitId) || (isPogSup() && resource.data.get('kind', '') == 'pog');
+      allow read: if isAdmin() || inUnit(unitId) || (isPogSup() && resource.data.get('kind', '') == 'pog')
+        || (isDistSup() && resource.data.get('dist', '') == 'poltava');
       allow create: if isAdmin() || bootstrapping();
       allow update: if isAdmin()
         || (inUnit(unitId)
@@ -151,7 +167,7 @@ service cloud.firestore {
 
       // місяць: лише зашифровані дані + позначка «закрито» (без вмісту); закритий місяць змінює лише адміністратор
       match /months/{ym} {
-        allow read: if isAdmin() || inUnit(unitId) || (isPogSup() && isPogUnit(unitId));
+        allow read: if isAdmin() || inUnit(unitId) || (isPogSup() && isPogUnit(unitId)) || (isDistSup() && isDistUnit(unitId));
         // cv >= 2 — запис лише з нової версії Порталу (старі відкриті вкладки затирали чужі картки)
         allow create: if (isAdmin() || inUnit(unitId))
           && request.resource.data.keys().hasOnly(['enc', 'updated_at', 'updated_by', 'closed', 'cv'])

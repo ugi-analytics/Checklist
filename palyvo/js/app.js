@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261229a";
-import * as U from "./ui.js?v=20261229a";
-import { litresWords } from "./words.js?v=20261229a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261229a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261229a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261229a";
-import * as ST from "./stock.js?v=20261229a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261229a";
-import * as X from "./crypto.js?v=20261229a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261229a";
-import { buildXlsx } from "./xlsx.js?v=20261229a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261229a";
+import * as C from "./core.js?v=20261230a";
+import * as U from "./ui.js?v=20261230a";
+import { litresWords } from "./words.js?v=20261230a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261230a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261230a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261230a";
+import * as ST from "./stock.js?v=20261230a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261230a";
+import * as X from "./crypto.js?v=20261230a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261230a";
+import { buildXlsx } from "./xlsx.js?v=20261230a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261230a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -64,8 +64,8 @@ const BAD_MAIL = /@ukr\.net$/i;
 // диспетчер може мати ще й кабінет підрозділу (unit_id) — тоді «#/disp» — режим диспетчера, решта сторінок — кабінет
 const dispUnit = () => !!(state.me && state.me.role === "dispatcher" && state.me.unit_id);
 const isDisp = () => state.me && state.me.role === "dispatcher" && state.me.status === "active" && !(dispUnit() && state.dmode === "unit");
-const isPogSup = () => state.me && state.me.role === "pogsup" && state.me.status === "active";
-const ROLE_UA = { user: "користувач", admin: "адміністратор", dispatcher: "диспетчер", pogsup: "керівництво ПОГ" };
+const isPogSup = () => state.me && (state.me.role === "pogsup" || state.me.role === "distsup") && state.me.status === "active";
+const ROLE_UA = { user: "користувач", admin: "адміністратор", dispatcher: "диспетчер", pogsup: "керівництво ПОГ", distsup: "керівництво Полтавського району" };
 const years = () => { const y = new Date().getFullYear(); const a = []; for (let i = 2024; i <= y + 1; i++) a.push(i); return a; };
 function monthPicker(ym, base) {
   const [y, m] = C.parseYm(ym);
@@ -90,7 +90,7 @@ function shell(content, { nav = true } = {}) {
   const unit = state.units.find((u) => u.id === state.unitId);
   const unitChip = "";  // назва підрозділу — у віконці користувача праворуч угорі
   const whoUnit = unit && me && me.status === "active" && !isDisp() && !isPogSup() ? `<div class="who-unit">${esc(unit.name)}</div>` : "";
-  const role = isAdmin() ? "адміністратор" : isDisp() ? "диспетчер" : dispUnit() ? "диспетчер · кабінет" : isPogSup() ? "керівництво ПОГ" : "";
+  const role = isAdmin() ? "адміністратор" : isDisp() ? "диспетчер" : dispUnit() ? "диспетчер · кабінет" : isPogSup() ? ROLE_UA[me.role] : "";
   const IC = {
     user: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>`,
     key: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="15" cy="9" r="5"/><path d="M11.5 12.5 4 20m2-2 2 2"/></svg>`,
@@ -130,7 +130,7 @@ function shell(content, { nav = true } = {}) {
       <div class="chips">${unitChip}${switcher}
       ${DEMO ? `<span class="chip" style="border-color:#f87171;color:#fecaca">ДЕМО-РЕЖИМ · дані не зберігаються</span>` : ""}</div></div>
     ${nav && isDisp() ? `<nav class="tiles">${tab("disp", "🧮", "Диспетчер · перевірка розрахунку")}${dispUnit() ? tab("entry", "🏢", "Кабінет підрозділу") : ""}</nav>` : ""}
-    ${nav && isPogSup() ? `<nav class="tiles">${tab("pogsup", "👮", "ПОГ області")}</nav>` : ""}
+    ${nav && isPogSup() ? `<nav class="tiles">${me.role === "distsup" ? tab("distsup", "🏛", "Полтавський район") : tab("pogsup", "👮", "ПОГ області")}</nav>` : ""}
     ${nav && me && me.status === "active" && !isDisp() && !isPogSup() ? `<nav class="tiles">
       ${tab("entry", "💧", "Введення даних")}${tab("report", "📋", "Звіт і акти")}${tab("stock", "📦", "Одержане пальне <small style=\"opacity:.75;font-weight:600\">(бета версія)</small>")}${tab("fleet", "🚙", "Автопарк і реквізити")}${tab("archive", "📁", "Архів")}
       ${isAdmin() ? tab("disp", "🧮", "Режим диспетчера") + tab("admin", "🛡️", "Адміністрування", pending) : dispUnit() ? tab("disp", "🧮", "Режим диспетчера") : ""}</nav>` : ""}
@@ -762,6 +762,25 @@ async function wrapForPogSup(unitId, dk, pub) {
   await store.updateUnit(unitId, { supwrap: { ...w, kid: pub.kid } });
   return true;
 }
+// Полтавський район: «Полтавський РУП (ГУНП)» і підрозділи, назва яких закінчується на «ПРУП» / «ПРУП ГУНП»
+const isPoltavaDist = (u) => u && u.kind !== "pog" && (/полтавськ\S*\s+руп/i.test(u.name || "") || /(^|[\s«"(])пруп(\s+гунп)?[\s»")]*$/i.test(String(u.name || "").trim()));
+// адміністратор: позначити підрозділи району (dist) і загорнути їхні ключі для керівництва району
+async function syncDistSupAccess(regular) {
+  if (!state.adminPriv) return 0;
+  const pub = await store.getDistSupPub(); let n = 0;
+  for (const u of regular) {
+    const inD = isPoltavaDist(u);
+    if (!inD) { if (u.dist || u.dswrap) { await store.updateUnit(u.id, { dist: "", dswrap: null }); n++; } continue; }
+    const upd = {};
+    if (u.dist !== "poltava") upd.dist = "poltava";
+    if (pub && u.crypto && u.crypto.admin && (!u.dswrap || u.dswrap.kid !== pub.kid)) {
+      const dk = await X.unwrapByAdmin(u.crypto.admin, state.adminPriv, true);
+      upd.dswrap = { ...(await X.wrapForAdmin(dk, pub)), kid: pub.kid };
+    }
+    if (Object.keys(upd).length) { await store.updateUnit(u.id, upd); Object.assign(u, upd); n++; }
+  }
+  return n;
+}
 // адміністратор: відкрити кабінети ПОГ для керівництва ПОГ і позначити користувачів-ПОГ
 async function syncPogSupAccess(pogs, users) {
   if (!state.adminPriv) return 0;
@@ -883,6 +902,7 @@ function pageUnitKey(mode, u) {
         const enc = await X.encJson(dk, { settings: { ...C.DEFAULT_SETTINGS, ...(u.settings || {}) }, vehicles: u.vehicles || [] }, X.aadUnit(u.id));
         await store.initUnitCrypto(u.id, cryptoObj, enc, (u.vehicles || []).length);
         if (u.kind === "pog" && !u.solo) await wrapForPogSup(u.id, dk).catch(() => {});
+        if (isPoltavaDist(u)) { const dp = await store.getDistSupPub().catch(() => null); if (dp) await store.updateUnit(u.id, { dist: "poltava", dswrap: { ...(await X.wrapForAdmin(dk, dp)), kid: dp.kid } }).catch(() => {}); }
         await rememberKey(u.id, dk, f.remember.checked);
         store.log("unit_key_create", "", u.id);
         flash("ok", "Ключ підрозділу створено. Дані підрозділу тепер шифруються.");
@@ -1423,29 +1443,39 @@ function dispView(q) {
 
 // ============================================================ керівництво ПОГ
 // Бачить кабінети всіх ПОГ області: хто зареєструвався, автомобіль, показники за місяць, документи. Лише перегляд.
+// Керівництво району (distsup): те саме, але бачить звичайні підрозділи свого району (Полтавський РУП і підрозділи «… ПРУП»).
+const SUPS = {
+  pogsup: { route: "#/pogsup", ico: "👮", key: "Ключ керівництва ПОГ", keyGen: "ключа керівництва ПОГ", what: "кабінети ПОГ", whatAll: "ПОГ області", col: "ПОГ", wrap: "supwrap",
+    pub: () => store.getPogSupPub(), priv: () => store.getPogSupPriv(), create: (k) => store.createPogSupKeys(k),
+    list: async () => (await store.listPogUnits()).filter((u) => !u.solo), users: () => store.listPogUsers(), tab: "«ПОГ»" },
+  distsup: { route: "#/distsup", ico: "🏛", key: "Ключ керівництва Полтавського району", keyGen: "ключа керівництва району", what: "підрозділи Полтавського району", whatAll: "Підрозділи Полтавського району", col: "Підрозділ", wrap: "dswrap",
+    pub: () => store.getDistSupPub(), priv: () => store.getDistSupPriv(), create: (k) => store.createDistSupKeys(k),
+    list: () => store.listDistUnits(), users: async () => [], tab: "«Підрозділи»" },
+};
 async function pagePogSup(q) {
-  const pub = await store.getPogSupPub();
+  const role = state.me.role === "distsup" ? "distsup" : "pogsup"; const SP = SUPS[role];
+  const pub = await SP.pub();
   const proj = DEMO ? "demo" : FIREBASE_CONFIG.projectId;
-  const cacheId = pub ? `${proj}:${state.authUser.uid}:pogsup:${pub.kid}` : "";
+  const cacheId = pub ? `${proj}:${state.authUser.uid}:${role}:${pub.kid}` : "";
   if (!pub) {
-    shell(`<div class="auth" style="max-width:640px"><div class="panel"><h2 class="display">🔑 Створіть ключ керівництва ПОГ</h2>
-      <div class="note"><p>Кабінети ПОГ зашифровані. Ключ керівництва ПОГ — фраза, якою відкриваються <b>лише кабінети ПОГ</b> (для перегляду).
-        Дані інших підрозділів цим ключем не відкриваються.</p><p>Ключ знаєте лише ви (та колеги з керівництва ПОГ, яким ви його передасте особисто). Адміністратор його не бачить;
+    shell(`<div class="auth" style="max-width:640px"><div class="panel"><h2 class="display">🔑 Створіть ${SP.key.toLowerCase()}</h2>
+      <div class="note"><p>Дані зашифровані. ${SP.key} — фраза, якою відкриваються <b>лише ${SP.what}</b> (для перегляду).
+        Дані інших підрозділів цим ключем не відкриваються.</p><p>Ключ знаєте лише ви (та колеги, яким ви його передасте особисто). Адміністратор його не бачить;
         якщо ключ забуто — він скидає його, і ви створюєте новий.</p></div>
-      <form class="js-snew" autocomplete="off"><label class="f">Ключ керівництва ПОГ (від 10 символів, краще фраза)<input name="k1" type="password" required></label>
+      <form class="js-snew" autocomplete="off"><label class="f">${SP.key} (від 10 символів, краще фраза)<input name="k1" type="password" required></label>
         <label class="f">Повторіть<input name="k2" type="password" required></label>${rememberBox}<button class="btn primary">Створити ключ</button></form></div></div>`);
     $app.querySelector(".js-snew").addEventListener("submit", async (e) => {
       e.preventDefault(); const f = e.target;
-      const prob = X.passProblem(f.k1.value, "Ключ керівництва ПОГ"); if (prob) { flash("err", prob); return render(); }
+      const prob = X.passProblem(f.k1.value, SP.key); if (prob) { flash("err", prob); return render(); }
       if (f.k1.value !== f.k2.value) { flash("err", "Ключі не збігаються."); return render(); }
       busy(true);
       try {
         const keys = await X.newDispKeys(f.k1.value);
-        await store.createPogSupKeys(keys);
+        await SP.create(keys);
         const priv = await X.unlockDisp(keys.priv, f.k1.value); state.supPriv = priv;
-        if (f.remember.checked) await X.keyCache.put(`${proj}:${state.authUser.uid}:pogsup:${keys.pub.kid}`, priv);
-        store.log("pogsup_key_create", "");
-        flash("ok", "Ключ створено. Кабінети ПОГ відкриються для перегляду, щойно адміністратор відкриє вкладку «ПОГ» зі своїм ключем (нові ПОГ — автоматично).");
+        if (f.remember.checked) await X.keyCache.put(`${proj}:${state.authUser.uid}:${role}:${keys.pub.kid}`, priv);
+        store.log(role + "_key_create", "");
+        flash("ok", `Ключ створено. ${SP.what[0].toUpperCase() + SP.what.slice(1)} відкриються для перегляду, щойно адміністратор відкриє вкладку ${SP.tab} зі своїм ключем.`);
       } catch (err) { flash("err", store.errUa(err)); } finally { busy(false); }
       render();
     });
@@ -1453,30 +1483,29 @@ async function pagePogSup(q) {
   }
   if (!state.supPriv) state.supPriv = await X.keyCache.get(cacheId);
   if (!state.supPriv) {
-    shell(`<div class="auth" style="max-width:560px"><div class="panel"><h2 class="display">🔑 Ключ керівництва ПОГ</h2>
-      <p class="muted">Кабінети ПОГ зашифровані. Введіть ключ керівництва ПОГ.</p>
-      <form class="js-sopen" autocomplete="off"><label class="f">Ключ керівництва ПОГ<input name="k" type="password" required autofocus></label>${rememberBox}
+    shell(`<div class="auth" style="max-width:560px"><div class="panel"><h2 class="display">🔑 ${SP.key}</h2>
+      <p class="muted">Дані зашифровані. Введіть ${SP.key.toLowerCase()}.</p>
+      <form class="js-sopen" autocomplete="off"><label class="f">${SP.key}<input name="k" type="password" required autofocus></label>${rememberBox}
         <button class="btn primary">Відкрити</button></form>
       <p class="muted" style="margin-top:12px">Ніхто не пам'ятає ключ? Адміністратор може його скинути — тоді створите новий.</p></div></div>`);
     $app.querySelector(".js-sopen").addEventListener("submit", async (e) => {
       e.preventDefault(); const f = e.target; busy(true);
       try {
-        const priv = await X.unlockDisp(await store.getPogSupPriv(), f.k.value); state.supPriv = priv;
+        const priv = await X.unlockDisp(await SP.priv(), f.k.value); state.supPriv = priv;
         if (f.remember.checked) await X.keyCache.put(cacheId, priv);
-      } catch (err) { flash("err", String(err.message || "").includes("диспетчера") ? "Невірний ключ керівництва ПОГ." : store.errUa(err)); } finally { busy(false); }
+      } catch (err) { flash("err", String(err.message || "").includes("диспетчера") ? `Невірний ${SP.key.toLowerCase()}.` : store.errUa(err)); } finally { busy(false); }
       render();
     });
     return;
   }
   const ym = currentYm(q);
-  let [units, users] = await Promise.all([store.listPogUnits(), store.listPogUsers()]);
-  units = units.filter((u) => !u.solo);                        // окремі кабінети працівників (не ПОГ) керівництво ПОГ не бачить
+  let [units, users] = await Promise.all([SP.list(), SP.users()]);   // керівництво ПОГ не бачить окремих кабінетів працівників (не ПОГ)
   units.sort((a, b) => String(a.parent_name || "").localeCompare(String(b.parent_name || ""), "uk") || a.name.localeCompare(b.name, "uk"));
   const recs = await Promise.all(units.map(async (u) => {
     const people = users.filter((x) => x.unit_id === u.id);
-    if (!u.crypto || !u.supwrap || u.supwrap.kid !== pub.kid) return { u, people, closedAccess: true };
+    if (!u.crypto || !u[SP.wrap] || u[SP.wrap].kid !== pub.kid) return { u, people, closedAccess: true };
     try {
-      const dk = await X.unwrapByAdmin(u.supwrap, state.supPriv);
+      const dk = await X.unwrapByAdmin(u[SP.wrap], state.supPriv);
       const unit = await decUnit(u, dk);
       const v = await monthView(unit, ym);
       const sts = v.rows.map((r) => C.statusOf(r, r.entry || {}));
@@ -1492,30 +1521,30 @@ async function pagePogSup(q) {
   let detail = "";
   if (sel) {
     const { v, unit } = sel;
-    detail = `<div class="panel"><h2>${esc(unit.name)} <span class="muted" style="font-size:.9rem">· ${esc(unit.parent_name || "")} · ${C.monthTitle(ym)}</span></h2>
+    detail = `<div class="panel"><h2>${esc(unit.name)} <span class="muted" style="font-size:.9rem">· ${unit.parent_name ? esc(unit.parent_name) + " · " : ""}${C.monthTitle(ym)}</span></h2>
       ${v.closed ? `<div class="flash ok">${closedNote(v.closed)}</div>` : ""}
       <p class="muted">Автомобіль: <b>${esc(unit.vehicles.map((x) => `${x.name} (${x.fuel || "—"}, ${x.rate ?? "—"} л/100 км)`).join("; ") || "—")}</b> ·
         джерела: ${esc((v.rows.sources || []).filter((x) => x.active !== false).map((x) => C.sourceTitle(x)).join(", "))}</p>
       <div class="tblwrap">${U.previewHtml(v.rows, v.S, v.rows.sources)}</div>
       <div class="row" style="margin-top:12px"><button class="btn sky js-sreg">📥 «Додаток 6» (Word)</button>
         ${v.acts.filter((a) => a.lines.length).map((a, i) => `<button class="btn js-sact" data-i="${v.acts.indexOf(a)}">📥 Акт «${esc(a.title)}» — ${C.fmtC(a.lines.reduce((x, l) => x + l.qtyC, 0))} л</button>`).join("")}
-        <a class="btn sm" href="#/pogsup?ym=${ym}">← до списку</a></div></div>`;
+        <a class="btn sm" href="${SP.route}?ym=${ym}">← до списку</a></div></div>`;
   }
-  shell(`<div class="row" style="justify-content:space-between;margin-top:14px">${monthPicker(ym, "#/pogsup")}</div>
+  shell(`<div class="row" style="justify-content:space-between;margin-top:14px">${monthPicker(ym, SP.route)}</div>
     ${detail}
-    <div class="panel"><h2 class="display">👮 ПОГ області за ${C.monthTitle(ym)}</h2>
-      <p class="muted">Лише перегляд. ПОГ: <b>${units.length}</b> · заповнили місяць: <b>${filled}</b> з ${ready.length} · видано <b>${C.fmtC(sum("issuedC"))} л</b> ·
+    <div class="panel"><h2 class="display">${SP.ico} ${SP.whatAll} за ${C.monthTitle(ym)}</h2>
+      <p class="muted">Лише перегляд. ${SP.col}: <b>${units.length}</b> · заповнили місяць: <b>${filled}</b> з ${ready.length} · видано <b>${C.fmtC(sum("issuedC"))} л</b> ·
         витрачено <b>${C.fmtC(sum("consC"))} л</b> · залишок <b>${C.fmtC(sum("endC"))} л</b>${pend.length ? ` · очікують підтвердження: <b>${pend.length}</b>` : ""}</p>
       <input class="js-sq" placeholder="🔍 ПІБ, підрозділ, авто" style="min-width:280px;max-width:460px;margin-bottom:10px">
-      <div class="tblwrap"><table class="list js-slist"><thead><tr><th>ПОГ</th><th>Підрозділ</th><th>Користувач</th><th>Автомобіль</th><th>Заповнено</th>
+      <div class="tblwrap"><table class="list js-slist"><thead><tr><th>${SP.col}</th>${role === "pogsup" ? "<th>Підрозділ</th><th>Користувач</th>" : ""}<th>Автомобіль</th><th>Заповнено</th>
         <th class="num">Пробіг, км</th><th class="num">Видано, л</th><th class="num">Витрачено, л</th><th class="num">Залишок, л</th><th></th></tr></thead><tbody>
       ${recs.map((r) => `<tr data-s="${esc([r.u.name, r.u.parent_name, ...r.people.map((x) => x.full_name), ...(r.unit ? r.unit.vehicles.map((x) => x.name) : [])].join(" ").toLowerCase())}">
-        <td><b>${esc(r.u.name)}</b></td><td>${esc(r.u.parent_name || "—")}</td><td>${r.people.map(person).join("<hr style='opacity:.15'>") || "—"}</td>
+        <td><b>${esc(r.u.name)}</b></td>${role === "pogsup" ? `<td>${esc(r.u.parent_name || "—")}</td><td>${r.people.map(person).join("<hr style='opacity:.15'>") || "—"}</td>` : ""}
         ${r.v ? `<td>${esc(r.unit.vehicles.map((x) => x.name).join(", ") || "—")}</td>
           <td>${r.n === 0 ? `<span class="pill mut">немає авто</span>` : r.done === r.n ? `<span class="pill ok">${r.done}/${r.n}</span>` : `<span class="pill ${r.err ? "err" : "warn"}">${r.done}/${r.n}</span>`}${r.v.closed ? " 🔒" : ""}</td>
           <td class="num">${C.fmtKm(r.t.km)}</td><td class="num">${C.fmtC(r.t.issuedC)}</td><td class="num">${C.fmtC(r.t.consC)}</td><td class="num">${C.fmtC(r.t.endC)}</td>
-          <td><a class="btn sm" href="#/pogsup?ym=${ym}&u=${r.u.id}">Детально →</a></td>`
-        : `<td colspan="7"><span class="muted">${!r.u.crypto ? "ПОГ ще не створив ключ (не заходив після підтвердження)" : "кабінет ще не відкрито для керівництва — відкриється, коли адміністратор зайде на вкладку «ПОГ»"}</span></td>`}</tr>`).join("")}
+          <td><a class="btn sm" href="${SP.route}?ym=${ym}&u=${r.u.id}">Детально →</a></td>`
+        : `<td colspan="7"><span class="muted">${!r.u.crypto ? "ключ кабінету ще не створено" : `ще не відкрито для керівництва — відкриється, коли адміністратор зайде на вкладку ${SP.tab} зі своїм ключем`}</span></td>`}</tr>`).join("")}
       </tbody></table></div>
       ${pend.length ? `<h3 style="margin-top:16px">Заявки ПОГ, що очікують підтвердження адміністратором</h3>
         <table class="list"><tbody>${pend.map((x) => `<tr><td>${person(x)}</td><td>вказаний підрозділ: ${esc(x.requested_unit || "—")}</td><td class="muted">подано ${esc(x.created_at || "")}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -1526,11 +1555,11 @@ async function pagePogSup(q) {
   if (sel) {
     const { v, unit } = sel;
     $app.querySelector(".js-sreg").addEventListener("click", async () => {
-      await download(buildRegister(window.docx, v.S, ym, v.rows, v.rows.sources), `Додаток_6_${unit.name.replace(/\s+/g, "_")}_${ym}.docx`); store.log("pogsup_doc_register", ym, unit.id);
+      await download(buildRegister(window.docx, v.S, ym, v.rows, v.rows.sources), `Додаток_6_${unit.name.replace(/\s+/g, "_")}_${ym}.docx`); store.log(role + "_doc_register", ym, unit.id);
     });
     $app.querySelectorAll(".js-sact").forEach((b) => b.addEventListener("click", async () => {
       const a = v.acts[Number(b.dataset.i)];
-      await download(buildAct(window.docx, v.S, ym, a), actFileName(a, ym).replace("Акт_списання", `Акт_списання_${unit.name.replace(/\s+/g, "_")}`)); store.log("pogsup_doc_act", ym, unit.id);
+      await download(buildAct(window.docx, v.S, ym, a), actFileName(a, ym).replace("Акт_списання", `Акт_списання_${unit.name.replace(/\s+/g, "_")}`)); store.log(role + "_doc_act", ym, unit.id);
     }));
   }
 }
@@ -2201,7 +2230,7 @@ async function pageAdmin(sub, q) {
             <label class="f">Прив'язати до підрозділу<select class="js-unitsel"><option value="new" ${match || cabFor(u) ? "" : "selected"}>➕ Створити новий підрозділ</option>${unitOptions(match?.id)}${pogCabs.length ? `<optgroup label="Наявні кабінети ПОГ / окремі (повторна реєстрація)">${pogCabs.map((x) =>
               `<option value="${x.id}" ${cabFor(u) === x ? "selected" : ""}>${x.solo ? "👤" : "👮"} ${esc(x.name)} · ${esc(x.parent_name || "—")}</option>`).join("")}</optgroup>` : ""}</select></label>
             <label class="f js-newname" ${match || cabFor(u) ? 'style="display:none"' : ""}>Назва нового підрозділу<input value="${esc(u.requested_unit)}"></label>
-            <label class="f">Роль<select class="js-role"><option value="user" ${u.pog_req ? "" : "selected"}>Користувач підрозділу</option><option value="pog" ${u.pog_req ? "selected" : ""}>ПОГ — окремий кабінет у складі підрозділу</option><option value="dispatcher">Диспетчер (перевірка розрахунків, уся область)</option><option value="pogsup">Керівництво ПОГ (перегляд кабінетів усіх ПОГ області)</option><option value="admin">Адміністратор</option></select></label>
+            <label class="f">Роль<select class="js-role"><option value="user" ${u.pog_req ? "" : "selected"}>Користувач підрозділу</option><option value="pog" ${u.pog_req ? "selected" : ""}>ПОГ — окремий кабінет у складі підрозділу</option><option value="dispatcher">Диспетчер (перевірка розрахунків, уся область)</option><option value="pogsup">Керівництво ПОГ (перегляд кабінетів усіх ПОГ області)</option><option value="distsup">Керівництво Полтавського району (перегляд Полтавського РУП і підрозділів «… ПРУП»)</option><option value="admin">Адміністратор</option></select></label>
             <button class="btn primary js-approve">✓ Підтвердити</button></div>
           <div style="margin-top:8px"><button class="btn sm danger js-reject">✕ Відхилити</button> <button class="btn sm danger js-udel">🗑 Видалити заявку</button></div></div>`;
       }).join("")}</div>`;
@@ -2248,7 +2277,15 @@ async function pageAdmin(sub, q) {
       <p class="muted" style="margin-top:6px">Новий ключ замінює старий для всіх диспетчерів — передайте його їм особисто. Довідники авто оновляться, коли підрозділи відкриють портал
         або коли ви відкриєте «Зведення по області» з ключем адміністратора.</p></div>`;
   } else if (tab === "units") {
-    body = `<div class="panel"><h2>Підрозділи</h2><div class="row" style="margin-bottom:14px">
+    const dsPub = await store.getDistSupPub().catch(() => null);
+    if (state.adminPriv) { try { await syncDistSupAccess(regular); } catch (err) { console.warn(err); } }
+    const dist = regular.filter(isPoltavaDist);
+    body = `<div class="panel"><h2>🏛 Керівництво Полтавського району</h2>
+      <p class="muted">Бачить (лише перегляд) підрозділи: ${dist.length ? dist.map((u) => `<b>${esc(u.name)}</b>${!dsPub ? "" : u.dswrap && u.dswrap.kid === dsPub.kid ? " ✓" : u.crypto ? " <span class='muted'>(відкриється з ключем адміністратора)</span>" : " <span class='muted'>(ключ підрозділу ще не створено)</span>"}`).join(", ") : "— жодного підрозділу з такою назвою"}.
+        Сюди потрапляють «Полтавський РУП (ГУНП)» і всі підрозділи, назва яких закінчується на «ПРУП» або «ПРУП ГУНП».</p>
+      ${state.adminPriv ? "" : `<p class="muted">Відкрийте ключ адміністратора, щоб нові підрозділи району відкрилися для керівництва.</p>`}
+      ${dsPub ? `<button class="btn sm danger js-dsreset">Скинути ключ керівництва району</button>` : `<span class="muted">Ключ керівництва району ще не створено — його створить користувач із цією роллю при першому вході.</span>`}</div>
+    <div class="panel"><h2>Підрозділи</h2><div class="row" style="margin-bottom:14px">
       <label class="f">Новий підрозділ<input class="js-newunit" placeholder="напр. Кременчуцьке РУП ГУНП" style="min-width:320px"></label><button class="btn sky js-ucreate">➕ Створити</button></div>
       <div class="row" style="margin-bottom:10px"><input class="js-ufind" type="search" placeholder="🔍 Пошук підрозділу…" style="min-width:320px" autocomplete="off">
         <span class="muted js-ufound"></span></div>
@@ -2405,7 +2442,7 @@ async function pageAdmin(sub, q) {
     const box = b.closest("[data-uid]"); const uid = box.dataset.uid; const u = users.find((x) => x.uid === uid);
     let unitId = box.querySelector(".js-unitsel").value;
     const role = box.querySelector(".js-role").value;
-    if (role === "dispatcher" || role === "pogsup") {
+    if (role === "dispatcher" || role === "pogsup" || role === "distsup") {
       // диспетчер / керівництво ПОГ не належать підрозділу і не бачать його даних
       await store.updateUser(uid, { status: "active", unit_id: "", role });
       store.log("approve", `${u.full_name} → ${ROLE_UA[role]}`); return;
@@ -2451,7 +2488,7 @@ async function pageAdmin(sub, q) {
     // з кабінету ПОГ / окремого — у звичайний підрозділ: знімаємо позначку ПОГ; порожній кабінет можна одразу видалити
     const fromPog = b.dataset.frompog;
     const upd = role === "dispunit" ? { unit_id: tr.querySelector(".js-unitsel").value, role: "dispatcher" }
-      : { unit_id: role === "dispatcher" || role === "pogsup" ? "" : tr.querySelector(".js-unitsel").value, role };
+      : { unit_id: role === "dispatcher" || role === "pogsup" || role === "distsup" ? "" : tr.querySelector(".js-unitsel").value, role };
     if (fromPog) upd.pog = false;
     act(async () => {
       await store.updateUser(uid, upd);
@@ -2544,6 +2581,10 @@ async function pageAdmin(sub, q) {
       store.log("unit_key_reset", unitName(id), id);
     }, `Новий ключ підрозділу «${unitName(id)}» встановлено. Передайте його підрозділу особисто.`);
   }));
+  $app.querySelector(".js-dsreset")?.addEventListener("click", () => {
+    if (!confirm("Скинути ключ керівництва Полтавського району? Керівництво створить новий; доступ відновиться, коли ви відкриєте вкладку «Підрозділи» з ключем адміністратора.")) return;
+    act(async () => { await store.resetDistSupKeys(); store.log("distsup_key_reset", ""); }, "Ключ керівництва району скинуто.");
+  });
   $app.querySelector(".js-supreset")?.addEventListener("click", () => {
     if (!confirm("Скинути ключ керівництва ПОГ? Керівництво створить новий; доступ до кабінетів ПОГ відновиться, коли ви відкриєте цю вкладку з ключем адміністратора.")) return;
     act(async () => { await store.resetPogSupKeys(); store.log("pogsup_key_reset", ""); }, "Ключ керівництва ПОГ скинуто.");
@@ -2734,7 +2775,7 @@ async function onAuthChanged(user) {
         setUserStats(await store.listUsers().catch(() => []));
         const ctx = sessionStorage.getItem("unitCtx");
         state.unitId = ctx && state.units.some((u) => u.id === ctx) ? ctx : state.me.unit_id;
-      } else if ((state.me.role === "dispatcher" && !state.me.unit_id) || state.me.role === "pogsup") {
+      } else if ((state.me.role === "dispatcher" && !state.me.unit_id) || state.me.role === "pogsup" || state.me.role === "distsup") {
         state.unitId = null; state.units = [];
       } else {
         state.unitId = state.me.unit_id;
@@ -2745,15 +2786,15 @@ async function onAuthChanged(user) {
   }
   const pth = route().path;
   if (!user && !["login", "register", "forgot"].includes(pth)) { location.hash = "#/login"; return; }
-  if (user && ["login", "register", "forgot", ""].includes(pth)) { location.hash = state.me && state.me.role === "dispatcher" ? "#/disp" : state.me && state.me.role === "pogsup" ? "#/pogsup" : "#/entry"; return; }
+  if (user && ["login", "register", "forgot", ""].includes(pth)) { location.hash = state.me && state.me.role === "dispatcher" ? "#/disp" : state.me && state.me.role === "pogsup" ? "#/pogsup" : state.me && state.me.role === "distsup" ? "#/distsup" : "#/entry"; return; }
   render();
 }
 
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261229a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261229a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261230a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261230a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;

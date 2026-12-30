@@ -182,6 +182,17 @@ export function createStore(config) {
       await b.commit();
     },
     async resetPogSupKeys() { await deleteDoc(doc(db, "meta", "pogsup_priv")); await deleteDoc(doc(db, "meta", "pogsup_pub")); },
+    // керівництво Полтавського району: свій ключ ролі; бачить підрозділи з позначкою dist == "poltava"
+    async getDistSupPub() { const s = await getDoc(doc(db, "meta", "distsup_pub")); return s.exists() ? s.data() : null; },
+    async getDistSupPriv() { const s = await getDoc(doc(db, "meta", "distsup_priv")); return s.exists() ? s.data() : null; },
+    async createDistSupKeys(keys) {
+      const b = writeBatch(db);
+      b.set(doc(db, "meta", "distsup_pub"), { ...keys.pub, at: nowIso() });
+      b.set(doc(db, "meta", "distsup_priv"), { ...keys.priv, at: nowIso() });
+      await b.commit();
+    },
+    async resetDistSupKeys() { await deleteDoc(doc(db, "meta", "distsup_priv")); await deleteDoc(doc(db, "meta", "distsup_pub")); },
+    async listDistUnits() { return (await getDocs(query(collection(db, "units"), where("dist", "==", "poltava")))).docs.map((d) => ({ id: d.id, ...d.data() })); },
     async listPogUnits() { return (await getDocs(query(collection(db, "units"), where("kind", "==", "pog")))).docs.map((d) => ({ id: d.id, ...d.data() })); },
     async listPogUsers() {
       const [a, b] = await Promise.all([getDocs(query(collection(db, "users"), where("pog", "==", true))), getDocs(query(collection(db, "users"), where("pog_req", "==", true)))]);
