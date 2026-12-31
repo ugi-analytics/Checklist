@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261231b";
-import * as U from "./ui.js?v=20261231b";
-import { litresWords } from "./words.js?v=20261231b";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261231b";
-import { buildCzRegister, czForm } from "./cz.js?v=20261231b";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261231b";
-import * as ST from "./stock.js?v=20261231b";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261231b";
-import * as X from "./crypto.js?v=20261231b";
-import { qrSvg } from "../vendor/qrcode.js?v=20261231b";
-import { buildXlsx } from "./xlsx.js?v=20261231b";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261231b";
+import * as C from "./core.js?v=20261231c";
+import * as U from "./ui.js?v=20261231c";
+import { litresWords } from "./words.js?v=20261231c";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261231c";
+import { buildCzRegister, czForm } from "./cz.js?v=20261231c";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261231c";
+import * as ST from "./stock.js?v=20261231c";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261231c";
+import * as X from "./crypto.js?v=20261231c";
+import { qrSvg } from "../vendor/qrcode.js?v=20261231c";
+import { buildXlsx } from "./xlsx.js?v=20261231c";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261231c";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -772,7 +772,7 @@ const isDistPog = (u, regular) => {
   return isDistName(par ? par.name : u.parent_name);
 };
 // адміністратор: позначити ПОГ району (dist) і загорнути їхні ключі для керівництва району; з підрозділів позначку знімаємо
-async function syncDistSupAccess(regular, pogs) {
+async function syncDistSupAccess(regular, pogs, users) {
   if (!state.adminPriv) return 0;
   const pub = await store.getDistSupPub(); let n = 0; const errs = [];
   for (const u of [...regular, ...pogs]) try {
@@ -786,6 +786,12 @@ async function syncDistSupAccess(regular, pogs) {
     }
     if (Object.keys(upd).length) { await store.updateUnit(u.id, upd); Object.assign(u, upd); n++; }
   } catch (err) { errs.push(`${u.name}: ${store.errUa(err)}`); }
+  // користувачі ПОГ району — позначка dist, щоб керівництво району бачило, хто це (ПІБ, посада, телефон)
+  const distIds = new Set(pogs.filter((u) => isDistPog(u, regular)).map((u) => u.id));
+  for (const x of users || []) try {
+    const want = distIds.has(x.unit_id) ? "poltava" : "";
+    if ((x.dist || "") !== want) { await store.updateUser(x.uid, { dist: want }); x.dist = want; n++; }
+  } catch (err) { errs.push(`${x.full_name || x.email}: ${store.errUa(err)}`); }
   state.distSyncErr = errs;
   return n;
 }
@@ -1457,7 +1463,7 @@ const SUPS = {
     list: async () => (await store.listPogUnits()).filter((u) => !u.solo), users: () => store.listPogUsers(), tab: "«ПОГ»" },
   distsup: { route: "#/distsup", ico: "🏛", key: "Ключ керівництва Полтавського району", keyGen: "ключа керівництва району", what: "кабінети ПОГ Полтавського району", whatAll: "ПОГ Полтавського району", col: "ПОГ", wrap: "dswrap",
     pub: () => store.getDistSupPub(), priv: () => store.getDistSupPriv(), create: (k) => store.createDistSupKeys(k),
-    list: async () => (await store.listDistUnits()).filter((u) => u.kind === "pog" && !u.solo), users: async () => [], tab: "«Підрозділи» або «ПОГ»" },
+    list: async () => (await store.listDistUnits()).filter((u) => u.kind === "pog" && !u.solo), users: () => store.listDistUsers().catch(() => []), tab: "«Підрозділи» або «ПОГ»" },
 };
 async function pagePogSup(q) {
   const role = state.me.role === "distsup" ? "distsup" : "pogsup"; const SP = SUPS[role];
@@ -1543,10 +1549,10 @@ async function pagePogSup(q) {
       <p class="muted">Лише перегляд. ${SP.col}: <b>${units.length}</b> · заповнили місяць: <b>${filled}</b> з ${ready.length} · видано <b>${C.fmtC(sum("issuedC"))} л</b> ·
         витрачено <b>${C.fmtC(sum("consC"))} л</b> · залишок <b>${C.fmtC(sum("endC"))} л</b>${pend.length ? ` · очікують підтвердження: <b>${pend.length}</b>` : ""}</p>
       <input class="js-sq" placeholder="🔍 ПІБ, підрозділ, авто" style="min-width:280px;max-width:460px;margin-bottom:10px">
-      <div class="tblwrap"><table class="list js-slist"><thead><tr><th>${SP.col}</th><th>Підрозділ</th>${role === "pogsup" ? "<th>Користувач</th>" : ""}<th>Автомобіль</th><th>Заповнено</th>
+      <div class="tblwrap"><table class="list js-slist"><thead><tr><th>${SP.col}</th><th>Підрозділ</th><th>Користувач</th><th>Автомобіль</th><th>Заповнено</th>
         <th class="num">Пробіг, км</th><th class="num">Видано, л</th><th class="num">Витрачено, л</th><th class="num">Залишок, л</th><th></th></tr></thead><tbody>
       ${recs.map((r) => `<tr data-s="${esc([r.u.name, r.u.parent_name, ...r.people.map((x) => x.full_name), ...(r.unit ? r.unit.vehicles.map((x) => x.name) : [])].join(" ").toLowerCase())}">
-        <td><b>${esc(r.u.name)}</b></td><td>${esc(r.u.parent_name || "—")}</td>${role === "pogsup" ? `<td>${r.people.map(person).join("<hr style='opacity:.15'>") || "—"}</td>` : ""}
+        <td><b>${esc(r.u.name)}</b></td><td>${esc(r.u.parent_name || "—")}</td><td>${r.people.map(person).join("<hr style='opacity:.15'>") || "—"}</td>
         ${r.v ? `<td>${esc(r.unit.vehicles.map((x) => x.name).join(", ") || "—")}</td>
           <td>${r.n === 0 ? `<span class="pill mut">немає авто</span>` : r.done === r.n ? `<span class="pill ok">${r.done}/${r.n}</span>` : `<span class="pill ${r.err ? "err" : "warn"}">${r.done}/${r.n}</span>`}${r.v.closed ? " 🔒" : ""}</td>
           <td class="num">${C.fmtKm(r.t.km)}</td><td class="num">${C.fmtC(r.t.issuedC)}</td><td class="num">${C.fmtC(r.t.consC)}</td><td class="num">${C.fmtC(r.t.endC)}</td>
@@ -2285,7 +2291,7 @@ async function pageAdmin(sub, q) {
         або коли ви відкриєте «Зведення по області» з ключем адміністратора.</p></div>`;
   } else if (tab === "units") {
     const dsPub = await store.getDistSupPub().catch(() => null);
-    if (state.adminPriv) { try { await syncDistSupAccess(regular, pogs); } catch (err) { state.distSyncErr = [store.errUa(err)]; } }
+    if (state.adminPriv) { try { await syncDistSupAccess(regular, pogs, users); } catch (err) { state.distSyncErr = [store.errUa(err)]; } }
     const dist = pogs.filter((u) => isDistPog(u, regular)), distParents = regular.filter(isPoltavaDist);
     body = `<div class="panel"><h2>🏛 Керівництво Полтавського району</h2>
       <p class="muted">Підрозділи району: ${distParents.map((u) => esc(u.name)).join(", ") || "—"}.</p>
@@ -2314,7 +2320,7 @@ async function pageAdmin(sub, q) {
   } else if (tab === "pog") {
     const supPub = await store.getPogSupPub().catch(() => null);
     if (state.adminPriv) {
-      try { await syncDistSupAccess(regular, pogs); } catch (err) { state.distSyncErr = [store.errUa(err)]; }
+      try { await syncDistSupAccess(regular, pogs, users); } catch (err) { state.distSyncErr = [store.errUa(err)]; }
       try { const n = await syncPogSupAccess(pogs, users); if (n) { const fresh = await store.listUnits(); pogs.splice(0, pogs.length, ...fresh.filter((u) => u.kind === "pog")); } }
       catch (err) { console.warn(err); }
     }
@@ -2803,8 +2809,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261231b")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261231b")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261231c")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261231c")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;

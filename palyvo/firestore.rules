@@ -139,7 +139,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin()
-        || (isPogSup() && (resource.data.get('pog', false) == true || resource.data.get('pog_req', false) == true)));
+        || (isPogSup() && (resource.data.get('pog', false) == true || resource.data.get('pog_req', false) == true))
+        || (isDistSup() && resource.data.get('dist', '') == 'poltava'));
       allow create: if signedIn() && request.auth.uid == uid && (
         (request.resource.data.status == 'pending' && request.resource.data.role == 'user'
           && !('unit_id' in request.resource.data))

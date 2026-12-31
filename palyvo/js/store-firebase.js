@@ -192,6 +192,7 @@ export function createStore(config) {
       await b.commit();
     },
     async resetDistSupKeys() { await deleteDoc(doc(db, "meta", "distsup_priv")); await deleteDoc(doc(db, "meta", "distsup_pub")); },
+    async listDistUsers() { return (await getDocs(query(collection(db, "users"), where("dist", "==", "poltava")))).docs.map((d) => ({ uid: d.id, ...d.data() })); },
     async listDistUnits() { return (await getDocs(query(collection(db, "units"), where("dist", "==", "poltava")))).docs.map((d) => ({ id: d.id, ...d.data() })); },
     async listPogUnits() { return (await getDocs(query(collection(db, "units"), where("kind", "==", "pog")))).docs.map((d) => ({ id: d.id, ...d.data() })); },
     async listPogUsers() {

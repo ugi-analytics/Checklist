@@ -81,6 +81,7 @@ export function createStore() {
     async getDistSupPriv() { return S.meta.distsup_priv ? clone(S.meta.distsup_priv) : null; },
     async createDistSupKeys(k) { if (S.meta.distsup_pub) err("permission-denied", "Ключ уже існує."); S.meta.distsup_pub = clone(k.pub); S.meta.distsup_priv = clone(k.priv); save(); },
     async resetDistSupKeys() { delete S.meta.distsup_pub; delete S.meta.distsup_priv; save(); },
+    async listDistUsers() { return Object.entries(S.users).filter(([, u]) => u.dist === "poltava").map(([uid, u]) => ({ uid, ...clone(u) })); },
     async listDistUnits() { return Object.entries(S.units).filter(([, u]) => u.dist === "poltava").map(([id, u]) => ({ id, ...clone(u) })); },
     async listPogUnits() { return Object.entries(S.units).filter(([, u]) => u.kind === "pog").map(([id, u]) => ({ id, ...clone(u) })); },
     async listPogUsers() { return Object.entries(S.users).filter(([, u]) => u.pog || u.pog_req).map(([uid, u]) => ({ uid, ...clone(u) })); },
