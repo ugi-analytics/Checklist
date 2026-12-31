@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261230a";
-import * as U from "./ui.js?v=20261230a";
-import { litresWords } from "./words.js?v=20261230a";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261230a";
-import { buildCzRegister, czForm } from "./cz.js?v=20261230a";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261230a";
-import * as ST from "./stock.js?v=20261230a";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261230a";
-import * as X from "./crypto.js?v=20261230a";
-import { qrSvg } from "../vendor/qrcode.js?v=20261230a";
-import { buildXlsx } from "./xlsx.js?v=20261230a";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261230a";
+import * as C from "./core.js?v=20261231a";
+import * as U from "./ui.js?v=20261231a";
+import { litresWords } from "./words.js?v=20261231a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261231a";
+import { buildCzRegister, czForm } from "./cz.js?v=20261231a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20261231a";
+import * as ST from "./stock.js?v=20261231a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261231a";
+import * as X from "./crypto.js?v=20261231a";
+import { qrSvg } from "../vendor/qrcode.js?v=20261231a";
+import { buildXlsx } from "./xlsx.js?v=20261231a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261231a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -767,8 +767,8 @@ const isPoltavaDist = (u) => u && u.kind !== "pog" && (/полтавськ\S*\s+
 // адміністратор: позначити підрозділи району (dist) і загорнути їхні ключі для керівництва району
 async function syncDistSupAccess(regular) {
   if (!state.adminPriv) return 0;
-  const pub = await store.getDistSupPub(); let n = 0;
-  for (const u of regular) {
+  const pub = await store.getDistSupPub(); let n = 0; const errs = [];
+  for (const u of regular) try {
     const inD = isPoltavaDist(u);
     if (!inD) { if (u.dist || u.dswrap) { await store.updateUnit(u.id, { dist: "", dswrap: null }); n++; } continue; }
     const upd = {};
@@ -778,7 +778,8 @@ async function syncDistSupAccess(regular) {
       upd.dswrap = { ...(await X.wrapForAdmin(dk, pub)), kid: pub.kid };
     }
     if (Object.keys(upd).length) { await store.updateUnit(u.id, upd); Object.assign(u, upd); n++; }
-  }
+  } catch (err) { errs.push(`${u.name}: ${store.errUa(err)}`); }
+  state.distSyncErr = errs; state.distSyncPub = !!pub;
   return n;
 }
 // адміністратор: відкрити кабінети ПОГ для керівництва ПОГ і позначити користувачів-ПОГ
@@ -2278,12 +2279,13 @@ async function pageAdmin(sub, q) {
         або коли ви відкриєте «Зведення по області» з ключем адміністратора.</p></div>`;
   } else if (tab === "units") {
     const dsPub = await store.getDistSupPub().catch(() => null);
-    if (state.adminPriv) { try { await syncDistSupAccess(regular); } catch (err) { console.warn(err); } }
+    if (state.adminPriv) { try { await syncDistSupAccess(regular); } catch (err) { state.distSyncErr = [store.errUa(err)]; } }
     const dist = regular.filter(isPoltavaDist);
     body = `<div class="panel"><h2>🏛 Керівництво Полтавського району</h2>
       <p class="muted">Бачить (лише перегляд) підрозділи: ${dist.length ? dist.map((u) => `<b>${esc(u.name)}</b>${!dsPub ? "" : u.dswrap && u.dswrap.kid === dsPub.kid ? " ✓" : u.crypto ? " <span class='muted'>(відкриється з ключем адміністратора)</span>" : " <span class='muted'>(ключ підрозділу ще не створено)</span>"}`).join(", ") : "— жодного підрозділу з такою назвою"}.
         Сюди потрапляють «Полтавський РУП (ГУНП)» і всі підрозділи, назва яких закінчується на «ПРУП» або «ПРУП ГУНП».</p>
       ${state.adminPriv ? "" : `<p class="muted">Відкрийте ключ адміністратора, щоб нові підрозділи району відкрилися для керівництва.</p>`}
+      ${state.adminPriv && state.distSyncErr && state.distSyncErr.length ? `<div class="flash err">Не вдалося відкрити для керівництва району: ${esc(state.distSyncErr.join("; "))}</div>` : ""}
       ${dsPub ? `<button class="btn sm danger js-dsreset">Скинути ключ керівництва району</button>` : `<span class="muted">Ключ керівництва району ще не створено — його створить користувач із цією роллю при першому вході.</span>`}</div>
     <div class="panel"><h2>Підрозділи</h2><div class="row" style="margin-bottom:14px">
       <label class="f">Новий підрозділ<input class="js-newunit" placeholder="напр. Кременчуцьке РУП ГУНП" style="min-width:320px"></label><button class="btn sky js-ucreate">➕ Створити</button></div>
@@ -2793,8 +2795,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261230a")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261230a")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20261231a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261231a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
