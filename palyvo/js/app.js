@@ -1,16 +1,16 @@
 // Портал «Списання пального для МВО» — односторінковий застосунок (GitHub Pages + Firebase).
-import * as C from "./core.js?v=20261231c";
-import * as U from "./ui.js?v=20261231c";
-import { litresWords } from "./words.js?v=20261231c";
-import { buildRegister, buildAct, buildStock } from "./docs.js?v=20261231c";
-import { buildCzRegister, czForm } from "./cz.js?v=20261231c";
-import { buildRegisterXlsx } from "./xlsxreg.js?v=20261231c";
-import * as ST from "./stock.js?v=20261231c";
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20261231c";
-import * as X from "./crypto.js?v=20261231c";
-import { qrSvg } from "../vendor/qrcode.js?v=20261231c";
-import { buildXlsx } from "./xlsx.js?v=20261231c";
-import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20261231c";
+import * as C from "./core.js?v=20270101a";
+import * as U from "./ui.js?v=20270101a";
+import { litresWords } from "./words.js?v=20270101a";
+import { buildRegister, buildAct, buildStock } from "./docs.js?v=20270101a";
+import { buildCzRegister, czForm } from "./cz.js?v=20270101a";
+import { buildRegisterXlsx } from "./xlsxreg.js?v=20270101a";
+import * as ST from "./stock.js?v=20270101a";
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from "./config.js?v=20270101a";
+import * as X from "./crypto.js?v=20270101a";
+import { qrSvg } from "../vendor/qrcode.js?v=20270101a";
+import { buildXlsx } from "./xlsx.js?v=20270101a";
+import { buildFleetRows, FLEET_WIDTHS, nextYm, dmy } from "./fleet_export.js?v=20270101a";
 
 const $app = document.getElementById("app");
 const esc = U.esc;
@@ -2336,7 +2336,10 @@ async function pageAdmin(sub, q) {
         <td>${u.crypto ? `<span class="pill ok">🔒 увімкнено</span>` : `<span class="pill mut">ключ ще не створено</span>`}</td>
         <td>${!supPub ? `<span class="muted">ключ не створено</span>` : u.supwrap && u.supwrap.kid === supPub.kid ? `<span class="pill ok">👁 бачить</span>` : `<span class="pill mut">${u.crypto ? "відкриється з ключем адміністратора" : "після ключа ПОГ"}</span>`}</td>
         <td>${u.crypto && state.adminPriv ? `<button class="btn sm js-pseed">🔄 Скопіювати реквізити з підрозділу</button> ` : ""}<button class="btn sm js-open">Відкрити →</button>
-           <button class="btn sm danger js-unitdel">🗑 Видалити</button></td></tr>`).join("")}</tbody></table>`
+           <button class="btn sm danger js-unitdel">🗑 Видалити</button>
+          ${u.crypto && state.adminPriv ? `<button class="btn sm js-rkshow">🔑 Новий ключ кабінету</button>
+          <form class="js-rk row" hidden autocomplete="off" style="margin-top:8px"><input name="n1" type="password" placeholder="новий ключ (від 10 символів)" required minlength="10">
+            <input name="n2" type="password" placeholder="повторіть" required minlength="10"><button class="btn sm primary">Встановити</button></form>` : ""}</td></tr>`).join("")}</tbody></table>`
         : `<p class="muted">ПОГ ще немає. Вони з'являються, коли ви підтверджуєте заявку з роллю «ПОГ».</p>`}
       <h3 style="margin-top:18px">👁 Керівництво ПОГ</h3>
       <p class="muted">Роль «керівництво ПОГ» бачить кабінети всіх ПОГ області (хто зареєструвався, автомобіль, показники, документи) — лише для перегляду.
@@ -2809,8 +2812,8 @@ async function onAuthChanged(user) {
 // ============================================================ старт
 (async () => {
   try {
-    if (DEMO) store = (await import("./store-mock.js?v=20261231c")).createStore();
-    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20261231c")).createStore(FIREBASE_CONFIG);
+    if (DEMO) store = (await import("./store-mock.js?v=20270101a")).createStore();
+    else if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey) store = (await import("./store-firebase.js?v=20270101a")).createStore(FIREBASE_CONFIG);
   } catch (err) {
     $app.innerHTML = `<div class="wrap"><div class="panel"><h2>Не вдалося завантажити портал</h2><p>${esc(err.message)}</p></div></div>`;
     return;
